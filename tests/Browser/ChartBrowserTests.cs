@@ -73,6 +73,23 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// The site's CSS sets the palette and the font, and a series' Color parameter wins over the palette.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task SiteCss_SetsColoursAndFont_ColorParameterWins(string engine) {
+		var page = await this.Open(engine, "/static", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		await page.AddStyleTagAsync(new() { Content = ":root { --bc-series-1: rgb(1, 2, 3); --bc-series-2: rgb(4, 5, 6); --bc-font-family: monospace; }" });
+
+		Assert.Equal("rgb(1, 2, 3)", await page.EvalOnSelectorAsync<string>("path.bc-line", "e => getComputedStyle(e).stroke"));
+		Assert.Equal("rgb(10, 20, 30)", await page.EvalOnSelectorAsync<string>("rect.bc-bar", "e => getComputedStyle(e).fill"));
+		Assert.Equal("monospace", await page.EvalOnSelectorAsync<string>(".bc-x-labels > span", "e => getComputedStyle(e).fontFamily"));
+	}
+
+	/// <summary>
 	/// A pie stays round in a chart far wider than it is tall, filling the plot's height.
 	/// </summary>
 	[Theory]
