@@ -1,0 +1,91 @@
+@inherits ChartTestContext
+
+@code {
+	private static readonly DateTime First = new(2026, 1, 1);
+
+	/// <summary>
+	/// Start and End fix a time axis's ends, so a week's chart keeps its width when the data stops on Wednesday.
+	/// </summary>
+	[Fact]
+	public void XAxis_StartAndEnd_FixTheTimeWindow() {
+		List<Day> days = [new(First.AddDays(1), 0), new(First.AddDays(2), 0), new(First.AddDays(3), 0)];
+
+		var cut = Render(@<Chart Items="days">
+			<XAxis Value="d => d.Date" Start="First" End="First.AddDays(4)" />
+			<YAxis Min="0" Max="1" />
+			<LineSeries Value="d => d.Value" />
+		</Chart>);
+
+		Assert.Equal("M25 100L50 100L75 100", cut.Find("path.bc-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// Points outside the window are not drawn.
+	/// </summary>
+	[Fact]
+	public void XAxis_PointsOutsideTheWindow_AreClipped() {
+		List<Day> days = [new(First, 0), new(First.AddDays(1), 0), new(First.AddDays(2), 0), new(First.AddDays(3), 0), new(First.AddDays(4), 0)];
+
+		var cut = Render(@<Chart Items="days">
+			<XAxis Value="d => d.Date" Start="First.AddDays(1)" End="First.AddDays(3)" />
+			<YAxis Min="0" Max="1" />
+			<LineSeries Value="d => d.Value" Markers />
+		</Chart>);
+
+		Assert.Equal(3, cut.FindAll("path.bc-marker").Count);
+	}
+
+	/// <summary>
+	/// A DateOnly axis takes DateOnly bounds, with nothing to convert.
+	/// </summary>
+	[Fact]
+	public void XAxis_DateOnlyWindow() {
+		var start = new DateOnly(2026, 1, 1);
+		List<Visit> visits = [new(start.AddDays(2), 0)];
+
+		var cut = Render(@<Chart Items="visits">
+			<XAxis Value="v => v.On" Start="start" End="start.AddDays(4)" />
+			<YAxis Min="0" Max="1" />
+			<LineSeries Value="v => v.Count" Markers />
+		</Chart>);
+
+		Assert.Equal("M50 100h0", cut.Find("path.bc-marker").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// A DateTimeOffset axis takes DateTimeOffset bounds in the same offset as its data, which keep their place.
+	/// </summary>
+	[Fact]
+	public void XAxis_DateTimeOffsetWindow() {
+		var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.FromHours(2));
+		List<Reading> readings = [new(start.AddHours(6), 0)];
+
+		var cut = Render(@<Chart Items="readings">
+			<XAxis Value="r => r.At" Start="start" End="start.AddHours(24)" />
+			<YAxis Min="0" Max="1" />
+			<LineSeries Value="r => r.Value" Markers />
+		</Chart>);
+
+		Assert.Equal("M25 100h0", cut.Find("path.bc-marker").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// Without Start and End the axis spans the data, as before.
+	/// </summary>
+	[Fact]
+	public void XAxis_WithoutAWindow_SpansTheData() {
+		List<Day> days = [new(First.AddDays(1), 0), new(First.AddDays(3), 0)];
+
+		var cut = Render(@<Chart Items="days">
+			<XAxis Value="d => d.Date" />
+			<YAxis Min="0" Max="1" />
+			<LineSeries Value="d => d.Value" />
+		</Chart>);
+
+		Assert.Equal("M0 100L100 100", cut.Find("path.bc-line").GetAttribute("d"));
+	}
+
+	public sealed record Visit(DateOnly On, int Count);
+
+	public sealed record Reading(DateTimeOffset At, int Value);
+}
