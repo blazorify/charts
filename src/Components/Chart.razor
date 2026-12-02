@@ -9,16 +9,16 @@
 			var drawing = this.Draw();
 		}
 		<div @attributes="this.AdditionalAttributes" class="@this.RootClass" style="@this.RootStyle">
-			@if (this.parts.Legend is not null && drawing.Shapes.Count > 0)
+			@if (this.parts.Legend is not null && drawing.Keys.Count > 0)
 			{
 				<ul class="bc-legend @(this.parts.Legend.Position == LegendPosition.Top ? "bc-legend-top" : "bc-legend-bottom")">
-					@foreach (var shape in drawing.Shapes)
+					@foreach (var key in drawing.Keys)
 					{
-						<li style="@shape.Style"><span class="bc-swatch"></span>@shape.Name</li>
+						<li style="@key.Style"><span class="bc-swatch"></span>@key.Name</li>
 					}
 				</ul>
 			}
-			@if (this.parts.YAxis is not null)
+			@if (this.parts.YAxis is not null && !drawing.Pie)
 			{
 				@if (this.parts.YAxis.Title is not null)
 				{
@@ -32,86 +32,127 @@
 				</div>
 			}
 			<div class="bc-plot">
-				<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="@this.Title">
-					@if (this.Title is not null)
-					{
-						<title>@this.Title</title>
-					}
-					@if (this.Description is not null)
-					{
-						<desc>@this.Description</desc>
-					}
-					@if (drawing.Grid.Length > 0)
-					{
-						<path class="bc-grid" d="@drawing.Grid" vector-effect="non-scaling-stroke" />
-					}
-					@if (this.parts.XAxis is not null)
-					{
-						<path class="bc-axis-line" d="M0 100H100" vector-effect="non-scaling-stroke" />
-					}
-					@if (!drawing.Empty && drawing.Shapes.Count > 0)
-					{
-						@* The series grow from the bottom of the plot on first draw: scale(1, 0 -> 1) about y = 100. *@
-						<g transform="translate(0 100)">
-							<g>
+				@if (drawing.Pie)
+				{
+					var pie = drawing.Shapes[0];
+
+					<svg viewBox="-50 -50 100 100" role="img" aria-label="@this.Title">
+						@if (this.Title is not null)
+						{
+							<title>@this.Title</title>
+						}
+						@if (this.Description is not null)
+						{
+							<desc>@this.Description</desc>
+						}
+						@if (!drawing.Empty)
+						{
+							@* The slices grow from the centre on first draw. *@
+							<g @key="pie.Series" class="@(pie.Class is null ? "bc-series" : $"bc-series {pie.Class}")">
 								@if (drawing.Animate)
 								{
-									<animateTransform attributeName="transform" type="scale" from="1 0" to="1 1" dur="@drawing.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+									<animateTransform attributeName="transform" type="scale" from="0" to="1" dur="@drawing.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
 								}
-								<g transform="translate(0 -100)">
-									@foreach (var shape in drawing.Shapes)
+								@for (var s = 0; s < pie.Slices.Count; s++)
+								{
+									var slice = pie.Slices[s];
+									var from = pie.Animate ? ((IPieSeries<TItem>)pie.Series).SlicesFrom : null;
+
+									<path class="bc-slice" d="@slice.Path" style="@slice.Style">
+										<title>@slice.Title</title>
+										@if (from is not null)
+										{
+											<animate @key="pie.Version" attributeName="d" from="@from[s]" to="@slice.Path" dur="@pie.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+										}
+									</path>
+								}
+							</g>
+						}
+					</svg>
+				}
+				else
+				{
+					<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="@this.Title">
+						@if (this.Title is not null)
+						{
+							<title>@this.Title</title>
+						}
+						@if (this.Description is not null)
+						{
+							<desc>@this.Description</desc>
+						}
+						@if (drawing.Grid.Length > 0)
+						{
+							<path class="bc-grid" d="@drawing.Grid" vector-effect="non-scaling-stroke" />
+						}
+						@if (this.parts.XAxis is not null)
+						{
+							<path class="bc-axis-line" d="M0 100H100" vector-effect="non-scaling-stroke" />
+						}
+						@if (!drawing.Empty && drawing.Shapes.Count > 0)
+						{
+							@* The series grow from the bottom of the plot on first draw: scale(1, 0 -> 1) about y = 100. *@
+							<g transform="translate(0 100)">
+								<g>
+									@if (drawing.Animate)
 									{
-										<g @key="shape.Series" class="@(shape.Class is null ? "bc-series" : $"bc-series {shape.Class}")" style="@shape.Style">
-											@if (shape.Area is not null)
-											{
-												<path class="bc-area" d="@shape.Area">
-													@if (shape.Animate && shape.Series.AreaFrom is not null)
-													{
-														<animate @key="shape.Version" attributeName="d" from="@shape.Series.AreaFrom" to="@shape.Area" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
-													}
-												</path>
-											}
-											@if (shape.Line is not null)
-											{
-												<path class="bc-line" d="@shape.Line" vector-effect="non-scaling-stroke">
-													@if (shape.Animate && shape.Series.LineFrom is not null)
-													{
-														<animate @key="shape.Version" attributeName="d" from="@shape.Series.LineFrom" to="@shape.Line" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
-													}
-												</path>
-											}
-											@foreach (var bar in shape.Bars)
-											{
-												var from = shape.Animate && shape.Series.BarsFrom is not null && shape.Series.BarsFrom.TryGetValue(bar.Index, out var previous) ? previous : ((Double Y, Double Height)?)null;
-
-												<rect class="bc-bar" x="@bar.X" width="@bar.Width" y="@SvgNumber.Format(bar.Y)" height="@SvgNumber.Format(bar.Height)">
-													<title>@bar.Title</title>
-													@if (from is not null)
-													{
-														<animate @key="('y', shape.Version)" attributeName="y" from="@SvgNumber.Format(from.Value.Y)" to="@SvgNumber.Format(bar.Y)" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
-														<animate @key="('h', shape.Version)" attributeName="height" from="@SvgNumber.Format(from.Value.Height)" to="@SvgNumber.Format(bar.Height)" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
-													}
-												</rect>
-											}
-											@for (var m = 0; m < shape.Markers.Count; m++)
-											{
-												var marker = shape.Markers[m];
-
-												<path class="@(shape.ShowMarkers ? "bc-marker" : "bc-hit")" d="@marker.Path" vector-effect="non-scaling-stroke">
-													<title>@marker.Title</title>
-													@if (shape.ShowMarkers && shape.Animate && shape.Series.MarkersFrom is not null)
-													{
-														<animate @key="shape.Version" attributeName="d" from="@shape.Series.MarkersFrom[m]" to="@marker.Path" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
-													}
-												</path>
-											}
-										</g>
+										<animateTransform attributeName="transform" type="scale" from="1 0" to="1 1" dur="@drawing.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
 									}
+									<g transform="translate(0 -100)">
+										@foreach (var shape in drawing.Shapes)
+										{
+											<g @key="shape.Series" class="@(shape.Class is null ? "bc-series" : $"bc-series {shape.Class}")" style="@shape.Style">
+												@if (shape.Area is not null)
+												{
+													<path class="bc-area" d="@shape.Area">
+														@if (shape.Animate && shape.Series.AreaFrom is not null)
+														{
+															<animate @key="shape.Version" attributeName="d" from="@shape.Series.AreaFrom" to="@shape.Area" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+														}
+													</path>
+												}
+												@if (shape.Line is not null)
+												{
+													<path class="bc-line" d="@shape.Line" vector-effect="non-scaling-stroke">
+														@if (shape.Animate && shape.Series.LineFrom is not null)
+														{
+															<animate @key="shape.Version" attributeName="d" from="@shape.Series.LineFrom" to="@shape.Line" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+														}
+													</path>
+												}
+												@foreach (var bar in shape.Bars)
+												{
+													var from = shape.Animate && shape.Series.BarsFrom is not null && shape.Series.BarsFrom.TryGetValue(bar.Index, out var previous) ? previous : ((Double Y, Double Height)?)null;
+
+													<rect class="bc-bar" x="@bar.X" width="@bar.Width" y="@SvgNumber.Format(bar.Y)" height="@SvgNumber.Format(bar.Height)">
+														<title>@bar.Title</title>
+														@if (from is not null)
+														{
+															<animate @key="('y', shape.Version)" attributeName="y" from="@SvgNumber.Format(from.Value.Y)" to="@SvgNumber.Format(bar.Y)" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+															<animate @key="('h', shape.Version)" attributeName="height" from="@SvgNumber.Format(from.Value.Height)" to="@SvgNumber.Format(bar.Height)" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+														}
+													</rect>
+												}
+												@for (var m = 0; m < shape.Markers.Count; m++)
+												{
+													var marker = shape.Markers[m];
+
+													<path class="@(shape.ShowMarkers ? "bc-marker" : "bc-hit")" d="@marker.Path" vector-effect="non-scaling-stroke">
+														<title>@marker.Title</title>
+														@if (shape.ShowMarkers && shape.Animate && shape.Series.MarkersFrom is not null)
+														{
+															<animate @key="shape.Version" attributeName="d" from="@shape.Series.MarkersFrom[m]" to="@marker.Path" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+														}
+													</path>
+												}
+											</g>
+										}
+									</g>
 								</g>
 							</g>
-						</g>
-					}
-				</svg>
+						}
+					</svg>
+				}
 				@if (drawing.Empty)
 				{
 					<div class="bc-empty">
@@ -126,7 +167,7 @@
 					</div>
 				}
 			</div>
-			@if (this.parts.XAxis is not null)
+			@if (this.parts.XAxis is not null && !drawing.Pie)
 			{
 				<div class="bc-x-labels" aria-hidden="true">
 					@foreach (var tick in drawing.XTicks)

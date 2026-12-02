@@ -4,4 +4,5 @@ internal enum SeriesKind {
 	Line,
 	Area,
 	Bar,
+	Pie,
 }

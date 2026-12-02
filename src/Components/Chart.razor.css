@@ -176,3 +176,10 @@
 	stroke-width: 14px;
 	pointer-events: stroke;
 }
+
+.bc-slice {
+	fill: var(--bc-color);
+	stroke: var(--bc-slice-border, #fff);
+	stroke-width: 1px;
+	vector-effect: non-scaling-stroke;
+}

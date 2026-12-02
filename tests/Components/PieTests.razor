@@ -1,0 +1,152 @@
+@using Blazorify.Charts.Core.Geometry
+@inherits ChartTestContext
+
+@code {
+	private static readonly List<Row> Quarters = [new("A", 1), new("B", 3)];
+
+	private static string Slice(double inner, double start, double end) {
+		return PathBuilder.Slice(0, 0, 50, inner, start, end);
+	}
+
+	/// <summary>
+	/// Each item is a slice, clockwise from twelve o'clock, sized by its share of the total.
+	/// </summary>
+	[Fact]
+	public void PieSeries_DrawsASlicePerItem() {
+		var cut = Render(@<Chart Items="Quarters">
+			<PieSeries Value="r => r.A" Label="r => r.Label" />
+		</Chart>);
+
+		var slices = cut.FindAll("path.bc-slice");
+
+		Assert.Equal(2, slices.Count);
+		Assert.Equal(Slice(0, 0, 90), slices[0].GetAttribute("d"));
+		Assert.Equal(Slice(0, 90, 360), slices[1].GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// InnerRadius cuts a hole of that fraction of the radius, which makes a doughnut.
+	/// </summary>
+	[Fact]
+	public void PieSeries_InnerRadius_DrawsADoughnut() {
+		var cut = Render(@<Chart Items="Quarters">
+			<PieSeries Value="r => r.A" Label="r => r.Label" InnerRadius="0.6" />
+		</Chart>);
+
+		Assert.Equal(Slice(30, 0, 90), cut.Find("path.bc-slice").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// Hovering a slice shows its label, value and share.
+	/// </summary>
+	[Fact]
+	public void PieSeries_Slice_CarriesATooltip() {
+		var cut = Render(@<Chart Items="Quarters">
+			<PieSeries Value="r => r.A" Label="r => r.Label" />
+		</Chart>);
+
+		Assert.Equal("B: 3 (75%)", cut.FindAll("path.bc-slice > title")[1].TextContent);
+	}
+
+	/// <summary>
+	/// A pie draws in its own square space, round in a chart of any width, with no axes, grid or labels.
+	/// </summary>
+	[Fact]
+	public void PieSeries_DrawsRoundWithoutAxes() {
+		var cut = Render(@<Chart Items="Quarters">
+			<XAxis Value="r => r.Label" />
+			<YAxis />
+			<Grid />
+			<PieSeries Value="r => r.A" Label="r => r.Label" />
+		</Chart>);
+
+		var svg = cut.Find(".bc-plot > svg");
+
+		Assert.Equal("-50 -50 100 100", svg.GetAttribute("viewBox"));
+		Assert.Null(svg.GetAttribute("preserveAspectRatio"));
+		Assert.Empty(cut.FindAll(".bc-x-labels, .bc-y-labels, .bc-grid, .bc-axis-line"));
+	}
+
+	/// <summary>
+	/// The legend lists the slices, each in its palette colour, rather than the series.
+	/// </summary>
+	[Fact]
+	public void PieSeries_Legend_ListsTheSlices() {
+		var cut = Render(@<Chart Items="Quarters">
+			<PieSeries Value="r => r.A" Label="r => r.Label" Name="Share" />
+			<Legend />
+		</Chart>);
+
+		var entries = cut.FindAll(".bc-legend li");
+
+		Assert.Equal(["A", "B"], entries.Select(e => e.TextContent));
+		Assert.Contains("--bc-color:var(--bc-series-2, #f28e2b)", entries[1].GetAttribute("style"));
+		Assert.Contains("--bc-color:var(--bc-series-2, #f28e2b)", cut.FindAll("path.bc-slice")[1].GetAttribute("style"));
+	}
+
+	/// <summary>
+	/// A missing, zero or negative value has no share to draw, so it takes no slice; with none left the chart says
+	/// there is no data.
+	/// </summary>
+	[Fact]
+	public void PieSeries_MissingValues_DrawNoSlice() {
+		List<Row> rows = [new("A", null), new("B", 0), new("C", -2), new("D", 4)];
+		List<Row> none = [new("A", null)];
+
+		var cut = Render(@<Chart Items="rows">
+			<PieSeries Value="r => r.A" Label="r => r.Label" />
+		</Chart>);
+		var empty = Render(@<Chart Items="none">
+			<PieSeries Value="r => r.A" Label="r => r.Label" />
+		</Chart>);
+
+		Assert.Equal(Slice(0, 0, 360), cut.Find("path.bc-slice").GetAttribute("d"));
+		Assert.Single(cut.FindAll("path.bc-slice"));
+		Assert.Equal("No data", empty.Find(".bc-empty").TextContent.Trim());
+	}
+
+	/// <summary>
+	/// The first draw grows the pie from its centre.
+	/// </summary>
+	[Fact]
+	public void PieSeries_FirstDraw_GrowsFromTheCentre() {
+		var cut = Render(@<Chart Items="Quarters">
+			<PieSeries Value="r => r.A" Label="r => r.Label" />
+		</Chart>);
+
+		var grow = cut.Find("animateTransform[data-bc-play]");
+
+		Assert.Equal("scale", grow.GetAttribute("type"));
+		Assert.Equal("0", grow.GetAttribute("from"));
+	}
+
+	/// <summary>
+	/// New values turn each slice from its old angles to its new ones.
+	/// </summary>
+	[Fact]
+	public void PieSeries_DataChange_MorphsTheSlices() {
+		var cut = Render<Chart<Row>>(@<Chart Items="Quarters">
+			<PieSeries Value="r => r.A" Label="r => r.Label" />
+		</Chart>);
+
+		cut.Render(p => p.Add(c => c.Items, [new("A", 3), new("B", 1)]));
+
+		var morph = cut.Find("path.bc-slice > animate[attributeName=d]");
+
+		Assert.Equal(Slice(0, 0, 90), morph.GetAttribute("from"));
+		Assert.Equal(Slice(0, 0, 270), morph.GetAttribute("to"));
+	}
+
+	/// <summary>
+	/// A pie shares its chart with nothing: there is no axis to put another series on.
+	/// </summary>
+	[Fact]
+	public void PieSeries_WithAnotherSeries_Throws() {
+		var error = Assert.Throws<InvalidOperationException>(() => Render(@<Chart Items="Quarters">
+			<PieSeries Value="r => r.A" Label="r => r.Label" />
+			<LineSeries Value="r => r.A" />
+		</Chart>));
+
+		Assert.Equal("A Chart with a PieSeries cannot hold other series.", error.Message);
+	}
+}

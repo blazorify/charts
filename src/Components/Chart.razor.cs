@@ -156,6 +156,14 @@ public partial class Chart<TItem> : IDisposable {
 		var chartAnimate = this.Animate ?? this.options.EnableAnimations;
 		var chartDuration = this.AnimationDuration ?? this.options.AnimationDuration;
 
+		if (series.Any(s => s.Kind == SeriesKind.Pie)) {
+			if (series.Count > 1) {
+				throw new InvalidOperationException("A Chart with a PieSeries cannot hold other series.");
+			}
+
+			return DrawPie(items, series[0], chartAnimate, chartDuration);
+		}
+
 		// X: each item's key, its position from 0 to 1, and its label.
 		var keys = new Object?[items.Count];
 		var positions = new Double[items.Count];
@@ -310,7 +318,7 @@ public partial class Chart<TItem> : IDisposable {
 			var shape = new Shape {
 				Series = current,
 				Name = current.Name ?? $"Series {s + 1}",
-				Style = $"--bc-color:{current.Color ?? $"var(--bc-series-{(s % Palette.Length) + 1}, {Palette[s % Palette.Length]})"}",
+				Style = Swatch(s, current.Color),
 				Class = current.Class,
 				Animate = current.Animate ?? chartAnimate,
 				Duration = Duration(current.AnimationDuration ?? chartDuration),
@@ -410,10 +418,71 @@ public partial class Chart<TItem> : IDisposable {
 			yTicks,
 			grid.ToString(),
 			shapes,
+			shapes.Select(shape => new Key(shape.Name, shape.Style)).ToList(),
 			series.Count > 0 && !highs.Any(values => values.Any(Double.IsFinite)),
 			chartAnimate,
-			Duration(chartDuration)
+			Duration(chartDuration),
+			false
 		);
+	}
+
+	// A pie in a square space of -50..50 about its centre, so it stays round whatever the chart's width.
+	private static Drawing DrawPie(List<TItem> items, SeriesBase<TItem> series, Boolean chartAnimate, TimeSpan chartDuration) {
+		var pie = (IPieSeries<TItem>)series;
+		var values = items.Select(series.Read).ToList();
+		var total = values.Where(value => value > 0).Sum();
+		var shape = new Shape {
+			Series = series,
+			Name = series.Name ?? "Series 1",
+			Animate = series.Animate ?? chartAnimate,
+			Duration = Duration(series.AnimationDuration ?? chartDuration),
+		};
+		var start = 0d;
+
+		for (var i = 0; i < items.Count; i++) {
+			// Not "<= 0": a NaN compares false either way and must take no slice too.
+			if (!(values[i] > 0)) {
+				continue;
+			}
+
+			var end = start + (values[i] / total * 360);
+			var name = pie.ReadLabel(items[i]) ?? $"Slice {i + 1}";
+			var share = (values[i] / total).ToString("0%", CultureInfo.CurrentCulture);
+
+			shape.Slices.Add(new Slice(
+				PathBuilder.Slice(0, 0, 50, 50 * pie.Hole, start, end),
+				name,
+				Swatch(i, null),
+				$"{name}: {values[i].ToString(NumberFormat, CultureInfo.CurrentCulture)} ({share})"
+			));
+			start = end;
+		}
+
+		var paths = shape.Slices.Select(slice => slice.Path).ToList();
+
+		if (pie.LastSlices is null || !pie.LastSlices.SequenceEqual(paths)) {
+			pie.SlicesFrom = pie.LastSlices is not null && pie.LastSlices.Count == paths.Count ? pie.LastSlices : null;
+			pie.LastSlices = paths;
+			series.Version++;
+		}
+
+		shape.Version = series.Version;
+
+		return new Drawing(
+			[],
+			[],
+			String.Empty,
+			[shape],
+			shape.Slices.Select(slice => new Key(slice.Name, slice.Style)).ToList(),
+			shape.Slices.Count == 0,
+			chartAnimate,
+			Duration(chartDuration),
+			true
+		);
+	}
+
+	private static String Swatch(Int32 index, String? color) {
+		return $"--bc-color:{color ?? $"var(--bc-series-{(index % Palette.Length) + 1}, {Palette[index % Palette.Length]})"}";
 	}
 
 	// A value axis over the values found, or over Min and Max where they are given. Nice rounds the ends outwards
@@ -464,7 +533,11 @@ public partial class Chart<TItem> : IDisposable {
 		return $"{SvgNumber.Format(position * 100)}%";
 	}
 
-	private sealed record Drawing(IReadOnlyList<Tick> XTicks, IReadOnlyList<Tick> YTicks, String Grid, IReadOnlyList<Shape> Shapes, Boolean Empty, Boolean Animate, String Duration);
+	private sealed record Drawing(IReadOnlyList<Tick> XTicks, IReadOnlyList<Tick> YTicks, String Grid, IReadOnlyList<Shape> Shapes, IReadOnlyList<Key> Keys, Boolean Empty, Boolean Animate, String Duration, Boolean Pie);
+
+	private sealed record Key(String Name, String Style);
+
+	private sealed record Slice(String Path, String Name, String Style, String Title);
 
 	private sealed record Tick(Double Position, String Label);
 
@@ -496,5 +569,7 @@ public partial class Chart<TItem> : IDisposable {
 		public List<Marker> Markers { get; } = [];
 
 		public List<Bar> Bars { get; } = [];
+
+		public List<Slice> Slices { get; } = [];
 	}
 }
