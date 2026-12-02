@@ -1,0 +1,90 @@
+@inherits ChartTestContext
+
+@code {
+	/// <summary>
+	/// A scatter series draws a dot per item where its X and Y values meet, in item order, and never joins them.
+	/// </summary>
+	[Fact]
+	public void ScatterSeries_DrawsUnjoinedDotsAtTheirValues() {
+		List<Point> points = [new(3, 30), new(1, 10), new(2, 20)];
+
+		var cut = Render(@<Chart Items="points">
+			<XAxis Value="p => p.X" />
+			<YAxis Min="0" Max="30" />
+			<ScatterSeries Value="p => p.Y" />
+		</Chart>);
+
+		Assert.Empty(cut.FindAll("path.bc-line"));
+		Assert.Equal(["M100 0h0", "M0 66.6667h0", "M50 33.3333h0"], cut.FindAll("path.bc-marker").Select(dot => dot.GetAttribute("d")));
+	}
+
+	/// <summary>
+	/// Two items at the same X both draw: a scatter shows every observation, duplicates included.
+	/// </summary>
+	[Fact]
+	public void ScatterSeries_SameX_BothDraw() {
+		List<Point> points = [new(1, 10), new(1, 20), new(2, 30)];
+
+		var cut = Render(@<Chart Items="points">
+			<XAxis Value="p => p.X" />
+			<YAxis Min="0" Max="30" />
+			<ScatterSeries Value="p => p.Y" />
+		</Chart>);
+
+		Assert.Equal(["M0 66.6667h0", "M0 33.3333h0", "M100 0h0"], cut.FindAll("path.bc-marker").Select(dot => dot.GetAttribute("d")));
+	}
+
+	/// <summary>
+	/// A null value draws no dot, which is how one list of items splits into groups.
+	/// </summary>
+	[Fact]
+	public void ScatterSeries_NullValue_DrawsNoDot() {
+		List<Row> rows = [new("A", 1), new("B", null), new("C", 3)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<ScatterSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal(2, cut.FindAll("path.bc-marker").Count);
+	}
+
+	/// <summary>
+	/// A dot's tooltip names the series and reads X and Y in their axes' formats.
+	/// </summary>
+	[Fact]
+	public void ScatterSeries_TooltipUsesBothAxesFormats() {
+		List<Point> points = [new(1, 10), new(2, 20)];
+
+		var cut = Render(@<Chart Items="points">
+			<XAxis Value="p => p.X" Format="N1" />
+			<YAxis Format="N2" />
+			<ScatterSeries Value="p => p.Y" Name="Adults" />
+		</Chart>);
+
+		Assert.Equal("Adults · 1.0: 10.00", cut.Find("path.bc-marker > title").TextContent);
+	}
+
+	/// <summary>
+	/// On new data each dot moves from where it was to where it now is.
+	/// </summary>
+	[Fact]
+	public void DataChange_MovesTheDots() {
+		List<Point> points = [new(1, 10), new(2, 20)];
+
+		var cut = Render<Chart<Point>>(@<Chart Items="points">
+			<XAxis Value="p => p.X" />
+			<YAxis Min="0" Max="30" />
+			<ScatterSeries Value="p => p.Y" />
+		</Chart>);
+
+		List<Point> next = [new(1, 30), new(2, 0)];
+
+		cut.Render(p => p.Add(c => c.Items, next));
+
+		var move = cut.Find("path.bc-marker > animate[attributeName=d]");
+
+		Assert.Equal("M0 66.6667h0", move.GetAttribute("from"));
+		Assert.Equal("M0 0h0", move.GetAttribute("to"));
+	}
+}
