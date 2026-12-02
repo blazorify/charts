@@ -1,0 +1,9 @@
+@page "/scatter"
+
+<PageTitle>Scatter</PageTitle>
+
+<Chart Items="this.Points" Animate="false" style="max-width: 40rem">
+	<XAxis Value="p => p.X" Min="0" Max="100" />
+	<YAxis Min="0" Max="100" />
+	<ScatterSeries Value="p => p.Y" Name="Points" />
+</Chart>

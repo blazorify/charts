@@ -275,6 +275,24 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// Each scatter dot sits where its values meet and is what the pointer hits there, two dots at one X included.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Scatter_DotIsWhatThePointerHits(string engine) {
+		var page = await this.Open(engine, "/scatter", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		var plot = await Box(page, ".bc-plot");
+		var x = plot.X + (plot.Width * 0.25);
+
+		Assert.Equal("Points · 25: 75", await TitleAt(page, x, plot.Y + (plot.Height * 0.25)));
+		Assert.Equal("Points · 25: 25", await TitleAt(page, x, plot.Y + (plot.Height * 0.75)));
+		Assert.Null(await TitleAt(page, x, plot.Y + (plot.Height * 0.5)));
+	}
+
+	/// <summary>
 	/// The first draw grows from the baseline: early on the line is still low, and later it is at full height.
 	/// </summary>
 	[Theory]

@@ -367,6 +367,14 @@ public partial class Chart<TItem> : IDisposable {
 						$"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"
 					));
 				}
+			} else if (current.Kind == SeriesKind.Scatter) {
+				foreach (var i in placed) {
+					var y = Plot(map(raw[s][i]));
+
+					if (Double.IsFinite(y)) {
+						shape.Markers.Add(new Marker($"M{SvgNumber.Format(positions[i] * 100)} {SvgNumber.Format(y)}h0", $"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"));
+					}
+				}
 			} else {
 				var top = order.Select(i => new PlotPoint(positions[i] * 100, Plot(map(highs[s][i])))).ToList();
 				var points = top;
@@ -410,7 +418,7 @@ public partial class Chart<TItem> : IDisposable {
 			// A change of shape starts a new version, animated from what was drawn before when the two have the
 			// same structure: SVG can only interpolate paths whose commands match one for one.
 			var markers = shape.Markers.Select(marker => marker.Path).ToList();
-			var signature = $"{shape.Line}|{shape.Area}|{String.Join(';', bars.Select(bar => $"{bar.Key}:{bar.Value.Start}:{bar.Value.Length}"))}";
+			var signature = $"{shape.Line}|{shape.Area}|{String.Join(';', bars.Select(bar => $"{bar.Key}:{bar.Value.Start}:{bar.Value.Length}"))}|{String.Join(';', markers)}";
 
 			if (signature != current.LastSignature) {
 				current.LineFrom = Morphable(current.LastLine, shape.Line) ? current.LastLine : null;
@@ -507,7 +515,7 @@ public partial class Chart<TItem> : IDisposable {
 		var format = axis?.Format ?? NumberFormat;
 		var scale = axis?.Scale ?? Scale.Linear;
 
-		if (scale == Scale.Linear && on.Any(s => series[s].Kind != SeriesKind.Line)) {
+		if (scale == Scale.Linear && on.Any(s => series[s].Kind is SeriesKind.Area or SeriesKind.Bar)) {
 			found.Add(0);
 		}
 

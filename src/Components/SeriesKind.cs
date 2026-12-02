@@ -5,4 +5,5 @@ internal enum SeriesKind {
 	Area,
 	Bar,
 	Pie,
+	Scatter,
 }
