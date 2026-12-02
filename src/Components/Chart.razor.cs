@@ -566,16 +566,34 @@ public partial class Chart<TItem> : IDisposable {
 		return !String.IsNullOrEmpty(from) && !String.IsNullOrEmpty(to) && from.Where(Char.IsLetter).SequenceEqual(to.Where(Char.IsLetter));
 	}
 
-	private static String? EdgeClass(Double position) {
+	// The labels at the ends align inwards, so the label beside one has two thirds of the gap between them to itself
+	// and is hidden by the stylesheet where it does not fit.
+	private static (String? Class, String Style) Placement(IReadOnlyList<Tick> ticks, Int32 index) {
+		var position = ticks[index].Position;
+
 		if (position < 0.01) {
-			return "bc-start";
+			return ("bc-start", $"left:{Percent(position)}");
 		}
 
 		if (position > 0.99) {
-			return "bc-end";
+			return ("bc-end", $"left:{Percent(position)}");
 		}
 
-		return null;
+		var room = Double.PositiveInfinity;
+
+		if (index > 0 && ticks[index - 1].Position < 0.01) {
+			room = position - ticks[index - 1].Position;
+		}
+
+		if (index < ticks.Count - 1 && ticks[index + 1].Position > 0.99) {
+			room = Math.Min(room, ticks[index + 1].Position - position);
+		}
+
+		if (Double.IsInfinity(room)) {
+			return (null, $"left:{Percent(position)}");
+		}
+
+		return ("bc-beside-edge", $"left:{Percent(position)};--bc-room:{SvgNumber.Format(room * 2 / 3)}");
 	}
 
 	private static String Percent(Double position) {

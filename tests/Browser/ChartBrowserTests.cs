@@ -96,6 +96,35 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// No two X labels overlap, even beside an edge label pulled inwards. A 20rem chart over ninety seconds once printed
+	/// 09:17:00 over 09:17:15 and 09:18:15 over 09:18:30.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task XLabels_DoNotOverlap(string engine) {
+		var page = await this.Open(engine, "/time", new() { JavaScriptEnabled = false });
+
+		var shown = await page.EvalOnSelectorAllAsync<double[][]>("#timeline .bc-x-labels > span", """
+			spans => spans.map(span => {
+				const range = document.createRange();
+				range.selectNodeContents(span);
+				return [span.getBoundingClientRect(), range.getBoundingClientRect()];
+			})
+				// A hidden label sits on a clipped second line; Firefox lets the top of its text box reach over the clip.
+				.filter(([span, text]) => (text.top + text.bottom) / 2 < span.bottom)
+				.map(([, text]) => [text.left, text.right])
+			""");
+
+		Assert.True(shown.Length >= 2, $"Only {shown.Length} labels are shown.");
+
+		for (var i = 1; i < shown.Length; i++) {
+			Assert.True(shown[i][0] >= shown[i - 1][1], $"Label {i} starts at {shown[i][0]}px, before label {i - 1} ends at {shown[i - 1][1]}px.");
+		}
+	}
+
+	/// <summary>
 	/// The site's CSS sets the palette and the font, and a series' Color parameter wins over the palette.
 	/// </summary>
 	[Theory]
