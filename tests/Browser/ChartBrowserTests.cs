@@ -35,6 +35,29 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// A right axis puts its labels and title beside the plot's right edge, each label level with its tick, and
+	/// the line it scales reaches the top where its value is the axis's maximum.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task RightAxis_LabelsSitRightOfThePlot(string engine) {
+		var page = await this.Open(engine, "/axes", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		var plot = await Box(page, ".bc-plot");
+		var eight = await Box(page, ".bc-y-labels.bc-right > span >> text='8'");
+		var zero = await Box(page, ".bc-y-labels.bc-right > span >> text='0'");
+		var title = await Box(page, ".bc-y-title.bc-right");
+
+		Assert.True(eight.X >= plot.X + plot.Width, $"The label starts at {eight.X}px, the plot ends at {plot.X + plot.Width}px.");
+		Assert.True(title.X >= eight.X + eight.Width, $"The title starts at {title.X}px, the labels end at {eight.X + eight.Width}px.");
+		Assert.Equal(plot.Y, Middle(eight), 1.5);
+		Assert.Equal(plot.Y + plot.Height, Middle(zero), 1.5);
+		Assert.Equal(plot.Y, Middle(await Box(page, "path.bc-marker >> nth=2")), 1.5);
+	}
+
+	/// <summary>
 	/// Labels stay on their ticks when the chart is narrow, as on a phone, because they are placed by percentage
 	/// and never measured.
 	/// </summary>
