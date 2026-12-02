@@ -7,7 +7,8 @@ namespace Blazorify.Charts;
 /// The vertical value axis: the range the series are drawn in, and the labels beside the plot.
 /// </summary>
 /// <remarks>
-/// Without a <see cref="YAxis"/> the chart still scales to its data, but shows no labels.
+/// Without a <see cref="YAxis"/> the chart still scales to its data, but shows no labels. A chart holds one axis
+/// per <see cref="Side"/>: a second one on the right scales only the series that name it.
 /// </remarks>
 public sealed class YAxis : ComponentBase, IDisposable {
 	[CascadingParameter]
@@ -57,16 +58,40 @@ public sealed class YAxis : ComponentBase, IDisposable {
 	[Parameter]
 	public Int32? TickCount { get; set; }
 
+	/// <summary>
+	/// The side of the plot the axis stands on. Series are scaled by the left axis unless they set
+	/// <see cref="SeriesBase{TItem}.Axis"/> to <see cref="AxisSide.Right"/>. A horizontal chart takes no right axis.
+	/// </summary>
+	[Parameter]
+	public AxisSide Side { get; set; }
+
 	/// <inheritdoc />
 	public void Dispose() {
-		if (this.Parts is not null && this.Parts.YAxis == this) {
+		if (this.Parts is null) {
+			return;
+		}
+
+		if (this.Parts.YAxis == this) {
 			this.Parts.YAxis = null;
+			this.Parts.Removed();
+		} else if (this.Parts.RightYAxis == this) {
+			this.Parts.RightYAxis = null;
 			this.Parts.Removed();
 		}
 	}
 
 	/// <inheritdoc />
 	protected override void OnInitialized() {
-		ChartParts.Require(this.Parts, nameof(YAxis)).YAxis = this;
+		var parts = ChartParts.Require(this.Parts, nameof(YAxis));
+
+		if ((this.Side == AxisSide.Right ? parts.RightYAxis : parts.YAxis) is not null) {
+			throw new InvalidOperationException("A Chart holds one YAxis per side.");
+		}
+
+		if (this.Side == AxisSide.Right) {
+			parts.RightYAxis = this;
+		} else {
+			parts.YAxis = this;
+		}
 	}
 }
