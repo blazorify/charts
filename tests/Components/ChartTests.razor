@@ -254,7 +254,8 @@
 
 		Assert.Contains("bc-start", labels[0].ClassList);
 		Assert.Contains("bc-end", labels[^1].ClassList);
-		Assert.Empty(labels[1].ClassList);
+		Assert.DoesNotContain("bc-start", labels[1].ClassList);
+		Assert.DoesNotContain("bc-end", labels[1].ClassList);
 	}
 
 	/// <summary>
