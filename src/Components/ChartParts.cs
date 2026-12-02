@@ -17,6 +17,8 @@ internal sealed class ChartParts {
 
 	public YAxis? YAxis { get; set; }
 
+	public YAxis? RightYAxis { get; set; }
+
 	public Grid? Grid { get; set; }
 
 	public Legend? Legend { get; set; }

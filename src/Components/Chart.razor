@@ -186,6 +186,19 @@
 					</div>
 				}
 			</div>
+			@if (this.parts.RightYAxis is not null && !drawing.Pie && !drawing.Radar)
+			{
+				<div class="bc-y-labels bc-right" aria-hidden="true">
+					@foreach (var tick in drawing.RightTicks)
+					{
+						<span style="top:@Percent(1 - tick.Position)">@tick.Label</span>
+					}
+				</div>
+				@if (this.parts.RightYAxis.Title is not null)
+				{
+					<div class="bc-y-title bc-right">@this.parts.RightYAxis.Title</div>
+				}
+			}
 			@if (!drawing.Pie && !drawing.Radar && (drawing.Sideways ? this.parts.YAxis is not null : this.parts.XAxis is not null))
 			{
 				<div class="bc-x-labels" aria-hidden="true">

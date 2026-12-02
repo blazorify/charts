@@ -1,0 +1,12 @@
+@page "/axes"
+
+<PageTitle>Two Y axes</PageTitle>
+
+<Chart Items="this.Sales" Animate="false" style="max-width: 40rem">
+	<XAxis Value="s => s.Month" />
+	<YAxis Min="0" Max="80" Title="Revenue" />
+	<YAxis Side="AxisSide.Right" Min="0" Max="8" Title="Orders" />
+	<BarSeries Value="s => s.Revenue" Name="Revenue" />
+	<LineSeries Value="s => s.Orders" Name="Orders" Axis="AxisSide.Right" Markers />
+	<Legend />
+</Chart>
