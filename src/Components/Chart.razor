@@ -19,7 +19,7 @@
 				</ul>
 			}
 			@* A horizontal chart puts the categories (XAxis) on the left and the values (YAxis) along the bottom. *@
-			@if (!drawing.Pie && (drawing.Sideways ? this.parts.XAxis is not null : this.parts.YAxis is not null))
+			@if (!drawing.Pie && !drawing.Radar && (drawing.Sideways ? this.parts.XAxis is not null : this.parts.YAxis is not null))
 			{
 				@if ((drawing.Sideways ? (this.parts.XAxis as IXAxis<TItem>)?.Title : this.parts.YAxis!.Title) is { } leftTitle)
 				{
@@ -32,7 +32,7 @@
 					}
 				</div>
 			}
-			<div class="bc-plot">
+			<div class="@(drawing.Radar ? "bc-plot bc-radial" : "bc-plot")">
 				@if (drawing.Pie)
 				{
 					var pie = drawing.Shapes[0];
@@ -73,7 +73,8 @@
 				}
 				else
 				{
-					<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="@this.Title">
+					@* A radar draws round, about its centre, in a square space; everything else stretches to the plot. *@
+					<svg viewBox="@(drawing.Radar ? "-50 -50 100 100" : "0 0 100 100")" preserveAspectRatio="@(drawing.Radar ? null : "none")" role="img" aria-label="@this.Title">
 						@if (this.Title is not null)
 						{
 							<title>@this.Title</title>
@@ -86,21 +87,21 @@
 						{
 							<path class="bc-grid" d="@drawing.Grid" vector-effect="non-scaling-stroke" />
 						}
-						@if (this.parts.XAxis is not null)
+						@if (this.parts.XAxis is not null && !drawing.Radar)
 						{
 							<path class="bc-axis-line" d="@(drawing.Sideways ? "M0 0V100" : "M0 100H100")" vector-effect="non-scaling-stroke" />
 						}
 						@if (!drawing.Empty && drawing.Shapes.Count > 0)
 						{
 							@* The series grow from the bottom of the plot on first draw: scale(1, 0 -> 1) about y = 100; in a
-							   horizontal chart from the left edge: scale(0 -> 1, 1) about x = 0. *@
-							<g transform="@(drawing.Sideways ? "translate(0 0)" : "translate(0 100)")">
+							   horizontal chart from the left edge: scale(0 -> 1, 1) about x = 0; in a radar from the centre. *@
+							<g transform="@(drawing.Sideways || drawing.Radar ? "translate(0 0)" : "translate(0 100)")">
 								<g>
 									@if (drawing.Animate)
 									{
-										<animateTransform attributeName="transform" type="scale" from="@(drawing.Sideways ? "0 1" : "1 0")" to="1 1" dur="@drawing.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+										<animateTransform attributeName="transform" type="scale" from="@(drawing.Radar ? "0" : drawing.Sideways ? "0 1" : "1 0")" to="1 1" dur="@drawing.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
 									}
-									<g transform="@(drawing.Sideways ? "translate(0 0)" : "translate(0 -100)")">
+									<g transform="@(drawing.Sideways || drawing.Radar ? "translate(0 0)" : "translate(0 -100)")">
 										@foreach (var shape in drawing.Shapes)
 										{
 											<g @key="shape.Series" class="@(shape.Class is null ? "bc-series" : $"bc-series {shape.Class}")" style="@shape.Style">
@@ -157,6 +158,20 @@
 						}
 					</svg>
 				}
+				@if (drawing.Radar)
+				{
+					@* Placed by the plot's shorter side, the side the round radar is drawn to. *@
+					<div class="bc-radar-labels" aria-hidden="true">
+						@foreach (var tick in drawing.XTicks)
+						{
+							<span class="bc-spoke" style="--bc-x:@SvgNumber.Format(Math.Sin(2 * Math.PI * tick.Position) * RadarLabelReach);--bc-y:@SvgNumber.Format(-Math.Cos(2 * Math.PI * tick.Position) * RadarLabelReach)">@tick.Label</span>
+						}
+						@foreach (var tick in drawing.YTicks)
+						{
+							<span class="bc-ring" style="--bc-y:@SvgNumber.Format(-tick.Position * RadarRadius / 100)">@tick.Label</span>
+						}
+					</div>
+				}
 				@if (drawing.Empty)
 				{
 					<div class="bc-empty">
@@ -171,7 +186,7 @@
 					</div>
 				}
 			</div>
-			@if (!drawing.Pie && (drawing.Sideways ? this.parts.YAxis is not null : this.parts.XAxis is not null))
+			@if (!drawing.Pie && !drawing.Radar && (drawing.Sideways ? this.parts.YAxis is not null : this.parts.XAxis is not null))
 			{
 				<div class="bc-x-labels" aria-hidden="true">
 					@foreach (var tick in drawing.Sideways ? drawing.YTicks : drawing.XTicks)

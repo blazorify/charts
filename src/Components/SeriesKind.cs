@@ -7,4 +7,5 @@ internal enum SeriesKind {
 	Pie,
 	Scatter,
 	Bubble,
+	Radar,
 }
