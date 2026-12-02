@@ -270,6 +270,29 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// A bubble is a circle of MaxRadius in a plot far wider than tall, and pointing into it shows its tooltip.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Bubble_IsRoundAtMaxRadius(string engine) {
+		var page = await this.Open(engine, "/bubble", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		await page.AddStyleTagAsync(new() { Content = ".bc-grid, .bc-axis-line { visibility: hidden }" });
+
+		var plot = await Box(page, ".bc-plot");
+		var (x, y) = (Centre(plot), Middle(plot));
+		var png = await page.ScreenshotAsync(new() { Clip = new() { X = x - 30, Y = y - 30, Width = 60, Height = 60 } });
+		var size = await page.EvaluateAsync<int[]>(Extent, $"data:image/png;base64,{Convert.ToBase64String(png)}");
+
+		Assert.True(plot.Width > plot.Height * 1.5, $"The plot is {plot.Width}px by {plot.Height}px.");
+		Assert.InRange(size[0], 38, 42);
+		Assert.InRange(size[1], 38, 42);
+		Assert.Equal("Blobs · 50: 50 (Size 100)", await TitleAt(page, x + 15, y));
+	}
+
+	/// <summary>
 	/// The first draw grows from the baseline: early on the line is still low, and later it is at full height.
 	/// </summary>
 	[Theory]

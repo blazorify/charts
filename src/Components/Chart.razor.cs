@@ -324,6 +324,9 @@ public partial class Chart<TItem> : IDisposable {
 			}
 		}
 
+		// Bubbles: the largest size in the chart gets each series' MaxRadius.
+		var largest = series.OfType<IBubbleSeries<TItem>>().SelectMany(bubble => placed.Select(i => bubble.ReadSize(items[i]))).Where(size => size > 0).DefaultIfEmpty(1).Max();
+
 		// Shapes: one group per series, in declared order.
 		var slots = series.Where(s => s.Kind == SeriesKind.Bar).Select(s => s.StackName ?? $"\0{series.IndexOf(s)}").Distinct().ToList();
 		var shapes = new List<Shape>(series.Count);
@@ -366,6 +369,20 @@ public partial class Chart<TItem> : IDisposable {
 						length,
 						$"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"
 					));
+				}
+			} else if (current is IBubbleSeries<TItem> bubble) {
+				var sized = placed.Select(i => (Index: i, Size: bubble.ReadSize(items[i]))).Where(entry => entry.Size > 0).OrderByDescending(entry => entry.Size);
+
+				foreach (var (i, size) in sized) {
+					var y = Plot(map(raw[s][i]));
+
+					if (Double.IsFinite(y)) {
+						shape.Markers.Add(new Marker(
+							$"M{SvgNumber.Format(positions[i] * 100)} {SvgNumber.Format(y)}h0",
+							$"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)} (Size {size.ToString(NumberFormat, CultureInfo.CurrentCulture)})",
+							$"stroke-width:{SvgNumber.Format(2 * bubble.Radius * Math.Sqrt(size / largest))}px"
+						));
+					}
 				}
 			} else if (current.Kind == SeriesKind.Scatter) {
 				foreach (var i in placed) {
@@ -567,7 +584,8 @@ public partial class Chart<TItem> : IDisposable {
 
 	private sealed record Tick(Double Position, String Label);
 
-	private sealed record Marker(String Path, String Title);
+	// A bubble's Size is its stroke width: a zero-length round-capped stroke is a circle that stays round.
+	private sealed record Marker(String Path, String Title, String? Size = null);
 
 	// Across and Thickness place a bar in its category; Start and Length along the value axis, which runs up the
 	// plot in a vertical chart and across it in a horizontal one.

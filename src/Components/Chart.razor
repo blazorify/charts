@@ -141,7 +141,7 @@
 												{
 													var marker = shape.Markers[m];
 
-													<path class="@(shape.ShowMarkers ? "bc-marker" : "bc-hit")" d="@marker.Path" vector-effect="non-scaling-stroke">
+													<path class="@(marker.Size is not null ? "bc-bubble" : shape.ShowMarkers ? "bc-marker" : "bc-hit")" d="@marker.Path" style="@marker.Size" vector-effect="non-scaling-stroke">
 														<title>@marker.Title</title>
 														@if (shape.ShowMarkers && shape.Animate && shape.Series.MarkersFrom is not null)
 														{

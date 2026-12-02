@@ -6,4 +6,5 @@ internal enum SeriesKind {
 	Bar,
 	Pie,
 	Scatter,
+	Bubble,
 }

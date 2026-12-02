@@ -27,4 +27,6 @@ public abstract class ChartTestContext : BunitContext {
 	public sealed record Share(string Label, double? Desktop, double? Mobile, double? Tablet);
 
 	public sealed record Day(DateTime Date, int Value);
+
+	public sealed record Blob(double X, double? Y, double? Size);
 }
