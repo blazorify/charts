@@ -1,0 +1,8 @@
+@page "/time"
+
+<PageTitle>Time axis</PageTitle>
+
+<Chart Items="this.Readings" id="timeline" Animate="false" style="max-width: 20rem">
+	<XAxis Value="r => r.At" Format="HH:mm:ss" />
+	<LineSeries Value="r => r.Value" />
+</Chart>

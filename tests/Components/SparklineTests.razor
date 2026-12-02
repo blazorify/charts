@@ -1,0 +1,73 @@
+@inherits ChartTestContext
+
+@code {
+	/// <summary>
+	/// A sparkline draws its values across the full width, lowest at the bottom, as the AppWrap resource widget
+	/// does for CPU history.
+	/// </summary>
+	[Fact]
+	public void Sparkline_DrawsValuesAcrossTheWidth() {
+		var cut = Render(@<Sparkline Values="[0d, 5, 10]" Curve="Curve.Linear" />);
+
+		Assert.Equal("M0 100L50 50L100 0", cut.Find("path.bc-spark-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// Min pins the bottom of the range, so a small value does not look like zero.
+	/// </summary>
+	[Fact]
+	public void Sparkline_Min_PinsTheBottom() {
+		var cut = Render(@<Sparkline Values="[5d, 10]" Min="0" Curve="Curve.Linear" />);
+
+		Assert.Equal("M0 50L100 0", cut.Find("path.bc-spark-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// A flat series sits in the middle rather than on the floor, where it would read as "always at its lowest".
+	/// </summary>
+	[Fact]
+	public void Sparkline_Flat_SitsInTheMiddle() {
+		var cut = Render(@<Sparkline Values="[3d, 3]" Curve="Curve.Linear" />);
+
+		Assert.Equal("M0 50L100 50", cut.Find("path.bc-spark-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// Area fills under the line down to the bottom.
+	/// </summary>
+	[Fact]
+	public void Sparkline_Area_FillsUnderTheLine() {
+		var cut = Render(@<Sparkline Values="[0d, 10]" Area Curve="Curve.Linear" />);
+
+		Assert.Equal("M0 100L100 0L100 100L0 100Z", cut.Find("path.bc-spark-area").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// Colour and height land on the SVG, so a sparkline fits a table cell or a stat tile.
+	/// </summary>
+	[Fact]
+	public void Sparkline_ColorAndHeight_LandOnTheSvg() {
+		var cut = Render(@<Sparkline Values="[1d, 2]" Color="green" Height="3rem" Title="CPU" />);
+
+		var svg = cut.Find("svg.bc-sparkline");
+
+		Assert.Contains("--bc-color:green", svg.GetAttribute("style"));
+		Assert.Contains("--bc-height:3rem", svg.GetAttribute("style"));
+		Assert.Equal("CPU", svg.GetAttribute("aria-label"));
+	}
+
+	/// <summary>
+	/// New values morph the line, as a live CPU sparkline should.
+	/// </summary>
+	[Fact]
+	public void Sparkline_NewValues_MorphTheLine() {
+		var cut = Render<Sparkline>(p => p.Add(s => s.Values, [0d, 10]).Add(s => s.Curve, Curve.Linear));
+
+		cut.Render(p => p.Add(s => s.Values, [10d, 0]));
+
+		var morph = cut.Find("path.bc-spark-line > animate");
+
+		Assert.Equal("M0 100L100 0", morph.GetAttribute("from"));
+		Assert.Equal("M0 0L100 100", morph.GetAttribute("to"));
+	}
+}

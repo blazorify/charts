@@ -1,0 +1,254 @@
+using Microsoft.Playwright;
+using Xunit;
+
+namespace Blazorify.Charts.Tests.Browser;
+
+/// <summary>
+/// What only a real browser shows: layout, hit testing and SVG animation, in Chromium, Firefox and WebKit, the
+/// engines behind the browsers the library supports.
+/// </summary>
+public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
+	private readonly HostFixture host;
+
+	public ChartBrowserTests(HostFixture host) {
+		this.host = host;
+	}
+
+	/// <summary>
+	/// A statically rendered chart is complete with JavaScript off: the line, bars and labels are there, and each
+	/// label sits on its tick. Static rendering is a render mode any consumer may choose.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task StaticChart_DrawsWithoutJavaScript(string engine) {
+		var page = await this.Open(engine, "/static", new() { JavaScriptEnabled = false });
+
+		var line = await Box(page, "path.bc-line");
+		var plot = await Box(page, ".bc-plot");
+
+		Assert.True(line.Width > 300, $"The line is {line.Width}px wide.");
+		Assert.Equal(4, await page.Locator("rect.bc-bar").CountAsync());
+		Assert.Equal(plot.Y, Middle(await Box(page, ".bc-y-labels > span >> text='80'")), 1.5);
+		Assert.Equal(Centre(await Box(page, "path.bc-marker >> nth=1")), Centre(await Box(page, ".bc-x-labels > span >> text='Feb'")), 1.5);
+	}
+
+	/// <summary>
+	/// Labels stay on their ticks when the chart is narrow, as on a phone, because they are placed by percentage
+	/// and never measured.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task NarrowChart_KeepsLabelsOnTheirTicks(string engine) {
+		var page = await this.Open(engine, "/static", new() { JavaScriptEnabled = false, ViewportSize = new() { Width = 360, Height = 700 } });
+
+		var plot = await Box(page, ".bc-plot");
+
+		Assert.True(plot.Width < 300, $"The plot is {plot.Width}px wide.");
+		Assert.Equal(Centre(await Box(page, "path.bc-marker >> nth=3")), Centre(await Box(page, ".bc-x-labels > span >> text='Apr'")), 1.5);
+		Assert.Equal(plot.Y + plot.Height, Middle(await Box(page, ".bc-y-labels > span >> text='0'")), 1.5);
+	}
+
+	/// <summary>
+	/// The first and last labels of an axis stay inside the chart, where centring them on the plot's edges would
+	/// hang half of each outside it.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task EdgeLabels_StayInsideTheChart(string engine) {
+		var page = await this.Open(engine, "/time", new() { JavaScriptEnabled = false });
+
+		var chart = await Box(page, "#timeline");
+		var first = await Box(page, "#timeline .bc-x-labels > span >> nth=0");
+		var last = await Box(page, "#timeline .bc-x-labels > span >> nth=-1");
+
+		// Half a pixel of slack for engines that lay text out on sub-pixel boundaries.
+		Assert.True(first.X >= chart.X - 0.5, $"The first label starts at {first.X}px, the chart at {chart.X}px.");
+		Assert.True(last.X + last.Width <= chart.X + chart.Width + 0.5, $"The last label ends at {last.X + last.Width}px, the chart at {chart.X + chart.Width}px.");
+	}
+
+	/// <summary>
+	/// Markers are round 7px dots although the plot is stretched to any aspect ratio, where a circle would become
+	/// an ellipse. Measured on a screenshot, since engines disagree on the bounding box and the hit area of a
+	/// non-scaling stroke: the width and height of the coloured pixels, with everything else hidden.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Markers_AreRoundDots(string engine) {
+		var page = await this.Open(engine, "/static", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		await page.AddStyleTagAsync(new() { Content = ".bc-line, .bc-grid, .bc-axis-line, rect { visibility: hidden }" });
+
+		var marker = await Box(page, "path.bc-marker >> nth=0");
+		var png = await page.ScreenshotAsync(new() { Clip = new() { X = Centre(marker) - 10, Y = Middle(marker) - 10, Width = 20, Height = 20 } });
+		var size = await page.EvaluateAsync<int[]>(Extent, $"data:image/png;base64,{Convert.ToBase64String(png)}");
+
+		Assert.InRange(size[0], 6, 8);
+		Assert.InRange(size[1], 6, 8);
+		Assert.True(Math.Abs(size[0] - size[1]) <= 1, $"The dot is {size[0]}px wide and {size[1]}px tall.");
+	}
+
+	/// <summary>
+	/// The point under the pointer is the marker carrying the tooltip, so hovering shows the value.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Marker_IsWhatThePointerHits(string engine) {
+		var page = await this.Open(engine, "/static", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		var marker = await Box(page, "path.bc-marker >> nth=2");
+
+		Assert.Equal("Revenue · Mar: 30", await TitleAt(page, Centre(marker), Middle(marker)));
+	}
+
+	/// <summary>
+	/// The first draw grows from the baseline: early on the line is still low, and later it is at full height.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task FirstDraw_GrowsFromTheBaseline(string engine) {
+		var page = await this.Open(engine, "/static", new());
+
+		await page.WaitForTimeoutAsync(400);
+
+		var early = await Box(page, "path.bc-line");
+
+		await page.WaitForTimeoutAsync(2200);
+
+		var final = await Box(page, "path.bc-line");
+
+		Assert.True(early.Height < final.Height * 0.9, $"Early {early.Height}px, final {final.Height}px.");
+	}
+
+	/// <summary>
+	/// With reduced motion asked for, the chart is drawn at its final size straight away.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task ReducedMotion_DrawsAtOnce(string engine) {
+		var page = await this.Open(engine, "/static", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		await page.WaitForTimeoutAsync(400);
+
+		var early = await Box(page, "path.bc-line");
+
+		await page.WaitForTimeoutAsync(2200);
+
+		var final = await Box(page, "path.bc-line");
+
+		Assert.Equal(final.Height, early.Height, 1);
+	}
+
+	/// <summary>
+	/// New data on a Blazor Server circuit morphs the line and grows the bars, rather than jumping to the end.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task DataChange_AnimatesToTheNewValues(string engine) {
+		var errors = new List<string>();
+		var page = await this.Open(engine, "/interactive", new());
+
+		page.Console += (_, message) => {
+			if (message.Type == "error") {
+				errors.Add(message.Text);
+			}
+		};
+
+		await page.WaitForTimeoutAsync(2500);
+
+		var before = await page.GetAttributeAsync("path.bc-line", "d");
+
+		// The circuit may still be connecting; the button sets fixed data, so pressing it again is harmless.
+		for (var attempt = 0; await page.GetAttributeAsync("path.bc-line", "d") == before; attempt++) {
+			Assert.True(attempt < 20, "The data never changed.");
+			await page.ClickAsync("#next");
+			await page.WaitForTimeoutAsync(250);
+		}
+
+		await page.WaitForTimeoutAsync(300);
+
+		var line = await Box(page, "path.bc-line");
+		var bar = await Box(page, "rect.bc-bar >> nth=0");
+
+		await page.WaitForTimeoutAsync(2500);
+
+		var finalLine = await Box(page, "path.bc-line");
+		var finalBar = await Box(page, "rect.bc-bar >> nth=0");
+
+		Assert.True(line.Y > finalLine.Y + 10, $"Line top mid-way {line.Y}px, final {finalLine.Y}px.");
+		Assert.True(bar.Height < finalBar.Height * 0.9, $"Bar mid-way {bar.Height}px, final {finalBar.Height}px.");
+		Assert.Empty(errors);
+	}
+
+	private async Task<IPage> Open(string engine, string path, BrowserNewContextOptions options) {
+		var browser = await this.host.Browser(engine);
+		var context = await browser.NewContextAsync(options);
+		var page = await context.NewPageAsync();
+
+		await page.GotoAsync($"{this.host.BaseUrl}{path}");
+
+		return page;
+	}
+
+	private static async Task<LocatorBoundingBoxResult> Box(IPage page, string selector) {
+		var box = await page.Locator(selector).BoundingBoxAsync();
+
+		Assert.NotNull(box);
+
+		return box;
+	}
+
+	private const string Extent = """
+		async source => {
+			const image = new Image();
+			image.src = source;
+			await image.decode();
+			const canvas = document.createElement('canvas');
+			[canvas.width, canvas.height] = [image.width, image.height];
+			const context = canvas.getContext('2d');
+			context.drawImage(image, 0, 0);
+			const data = context.getImageData(0, 0, image.width, image.height).data;
+			const xs = [], ys = [];
+			for (let y = 0; y < image.height; y++) {
+				for (let x = 0; x < image.width; x++) {
+					const i = (y * image.width + x) * 4;
+					if (data[i] + data[i + 1] + data[i + 2] < 600) {
+						xs.push(x);
+						ys.push(y);
+					}
+				}
+			}
+			return [Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1];
+		}
+		""";
+
+	private static async Task<string?> TitleAt(IPage page, double x, double y) {
+		return await page.EvaluateAsync<string?>(
+			"point => document.elementFromPoint(point.x, point.y)?.closest('path, rect')?.querySelector('title')?.textContent ?? null",
+			new { x, y }
+		);
+	}
+
+	private static float Centre(LocatorBoundingBoxResult box) {
+		return box.X + (box.Width / 2);
+	}
+
+	private static float Middle(LocatorBoundingBoxResult box) {
+		return box.Y + (box.Height / 2);
+	}
+}

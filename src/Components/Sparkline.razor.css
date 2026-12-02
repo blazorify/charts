@@ -1,0 +1,21 @@
+.bc-sparkline {
+	display: block;
+	width: 100%;
+	height: var(--bc-height, 2rem);
+	overflow: visible;
+	color: var(--bc-color, currentColor);
+}
+
+.bc-spark-line {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: var(--bc-line-width, 1.5px);
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+.bc-spark-area {
+	fill: currentColor;
+	fill-opacity: var(--bc-area-opacity, 0.2);
+	stroke: none;
+}

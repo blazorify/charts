@@ -1,0 +1,178 @@
+.bc-chart {
+	display: grid;
+	grid-template-columns: auto auto minmax(0, 1fr);
+	font-family: var(--bc-font-family, inherit);
+	font-size: var(--bc-font-size, 0.75rem);
+	line-height: 1.2;
+	color: var(--bc-text-color, inherit);
+}
+
+.bc-legend {
+	grid-column: 1 / -1;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0.25rem 1rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.bc-legend-top {
+	grid-row: 1;
+	margin-bottom: 0.75rem;
+}
+
+.bc-legend-bottom {
+	grid-row: 5;
+	margin-top: 0.75rem;
+}
+
+.bc-legend li {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+}
+
+.bc-swatch {
+	width: 0.75rem;
+	height: 0.75rem;
+	border-radius: 2px;
+	background: var(--bc-color);
+}
+
+.bc-y-title {
+	grid-row: 2;
+	grid-column: 1;
+	margin-right: 0.5rem;
+	text-align: center;
+	writing-mode: vertical-rl;
+	transform: rotate(180deg);
+}
+
+/* Every label shares one grid cell, so the column is as wide as the widest label; each is then moved to its
+   tick by a percentage of the plot's height, with no measuring. */
+/* The labels column is as tall as the plot: WebKit ignores a percentage top in a grid area of automatic height. */
+.bc-y-labels {
+	grid-row: 2;
+	grid-column: 2;
+	display: grid;
+	height: var(--bc-height, 16rem);
+	margin-right: 0.5rem;
+}
+
+.bc-y-labels > span {
+	grid-area: 1 / 1;
+	align-self: start;
+	justify-self: end;
+	position: relative;
+	transform: translateY(-50%);
+	white-space: nowrap;
+	opacity: var(--bc-label-opacity, 0.7);
+}
+
+.bc-plot {
+	grid-row: 2;
+	grid-column: 3;
+	position: relative;
+	height: var(--bc-height, 16rem);
+}
+
+.bc-plot > svg {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.bc-x-labels {
+	grid-row: 3;
+	grid-column: 3;
+	display: grid;
+	margin-top: 0.375rem;
+}
+
+.bc-x-labels > span {
+	grid-area: 1 / 1;
+	justify-self: start;
+	position: relative;
+	transform: translateX(-50%);
+	white-space: nowrap;
+	opacity: var(--bc-label-opacity, 0.7);
+}
+
+/* The labels at the ends align inwards so they stay inside the chart. */
+.bc-x-labels > span.bc-start {
+	transform: none;
+}
+
+.bc-x-labels > span.bc-end {
+	transform: translateX(-100%);
+}
+
+.bc-x-title {
+	grid-row: 4;
+	grid-column: 3;
+	margin-top: 0.25rem;
+	text-align: center;
+}
+
+.bc-empty {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	opacity: 0.6;
+}
+
+.bc-grid {
+	fill: none;
+	stroke: var(--bc-grid-color, currentColor);
+	stroke-opacity: var(--bc-grid-opacity, 0.15);
+	stroke-width: 1px;
+}
+
+.bc-axis-line {
+	fill: none;
+	stroke: var(--bc-axis-color, currentColor);
+	stroke-opacity: 0.4;
+	stroke-width: 1px;
+}
+
+.bc-line {
+	fill: none;
+	stroke: var(--bc-color);
+	stroke-width: var(--bc-line-width, 2px);
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+.bc-area {
+	fill: var(--bc-color);
+	fill-opacity: var(--bc-area-opacity, 0.3);
+	stroke: none;
+}
+
+.bc-bar {
+	fill: var(--bc-color);
+}
+
+/* A zero-length path with round caps and a stroke that does not scale is a dot that stays round in a stretched plot. */
+.bc-marker,
+.bc-hit {
+	fill: none;
+	stroke-linecap: round;
+}
+
+.bc-marker {
+	stroke: var(--bc-color);
+	stroke-width: var(--bc-marker-size, 7px);
+}
+
+.bc-hit {
+	stroke: transparent;
+	stroke-width: 14px;
+	pointer-events: stroke;
+}

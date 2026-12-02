@@ -1,0 +1,15 @@
+@page "/interactive"
+@rendermode InteractiveServer
+
+<PageTitle>Interactive chart</PageTitle>
+
+<button id="next" type="button" @onclick="this.Next">New data</button>
+
+<Chart Items="this.sales" Title="Revenue by month" AnimationDuration="TimeSpan.FromSeconds(2)" style="max-width: 40rem">
+	<XAxis Value="s => s.Month" />
+	<YAxis Min="0" Max="100" Format="N0" />
+	<Grid />
+	<LineSeries Value="s => s.Revenue" Name="Revenue" Markers />
+	<BarSeries Value="s => s.Orders" Name="Orders" />
+	<Legend />
+</Chart>
