@@ -67,13 +67,15 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 		var first = await Box(page, "#timeline .bc-x-labels > span >> nth=0");
 		var last = await Box(page, "#timeline .bc-x-labels > span >> nth=-1");
 
-		Assert.True(first.X >= chart.X, $"The first label starts at {first.X}px, the chart at {chart.X}px.");
-		Assert.True(last.X + last.Width <= chart.X + chart.Width, $"The last label ends at {last.X + last.Width}px, the chart at {chart.X + chart.Width}px.");
+		// Half a pixel of slack for engines that lay text out on sub-pixel boundaries.
+		Assert.True(first.X >= chart.X - 0.5, $"The first label starts at {first.X}px, the chart at {chart.X}px.");
+		Assert.True(last.X + last.Width <= chart.X + chart.Width + 0.5, $"The last label ends at {last.X + last.Width}px, the chart at {chart.X + chart.Width}px.");
 	}
 
 	/// <summary>
 	/// Markers are round 7px dots although the plot is stretched to any aspect ratio, where a circle would become
-	/// an ellipse. Measured by hit testing, since engines disagree on the bounding box of a non-scaling stroke.
+	/// an ellipse. Measured on a screenshot, since engines disagree on the bounding box and the hit area of a
+	/// non-scaling stroke: the width and height of the coloured pixels, with everything else hidden.
 	/// </summary>
 	[Theory]
 	[InlineData("chromium")]
@@ -82,16 +84,15 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	public async Task Markers_AreRoundDots(string engine) {
 		var page = await this.Open(engine, "/static", new() { ReducedMotion = ReducedMotion.Reduce });
 
+		await page.AddStyleTagAsync(new() { Content = ".bc-line, .bc-grid, .bc-axis-line, rect { visibility: hidden }" });
+
 		var marker = await Box(page, "path.bc-marker >> nth=0");
-		var (x, y) = (Centre(marker), Middle(marker));
+		var png = await page.ScreenshotAsync(new() { Clip = new() { X = Centre(marker) - 10, Y = Middle(marker) - 10, Width = 20, Height = 20 } });
+		var size = await page.EvaluateAsync<int[]>(Extent, $"data:image/png;base64,{Convert.ToBase64String(png)}");
 
-		foreach (var (dx, dy) in new[] { (-3, 0), (3, 0), (0, -3), (0, 3) }) {
-			Assert.Equal("Revenue · Jan: 20", await TitleAt(page, x + dx, y + dy));
-		}
-
-		foreach (var (dx, dy) in new[] { (-5, 0), (0, -5), (0, 5) }) {
-			Assert.NotEqual("Revenue · Jan: 20", await TitleAt(page, x + dx, y + dy));
-		}
+		Assert.InRange(size[0], 6, 8);
+		Assert.InRange(size[1], 6, 8);
+		Assert.True(Math.Abs(size[0] - size[1]) <= 1, $"The dot is {size[0]}px wide and {size[1]}px tall.");
 	}
 
 	/// <summary>
@@ -211,6 +212,30 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 
 		return box;
 	}
+
+	private const string Extent = """
+		async source => {
+			const image = new Image();
+			image.src = source;
+			await image.decode();
+			const canvas = document.createElement('canvas');
+			[canvas.width, canvas.height] = [image.width, image.height];
+			const context = canvas.getContext('2d');
+			context.drawImage(image, 0, 0);
+			const data = context.getImageData(0, 0, image.width, image.height).data;
+			const xs = [], ys = [];
+			for (let y = 0; y < image.height; y++) {
+				for (let x = 0; x < image.width; x++) {
+					const i = (y * image.width + x) * 4;
+					if (data[i] + data[i + 1] + data[i + 2] < 600) {
+						xs.push(x);
+						ys.push(y);
+					}
+				}
+			}
+			return [Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1];
+		}
+		""";
 
 	private static async Task<string?> TitleAt(IPage page, double x, double y) {
 		return await page.EvaluateAsync<string?>(

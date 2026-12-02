@@ -52,10 +52,12 @@
 
 /* Every label shares one grid cell, so the column is as wide as the widest label; each is then moved to its
    tick by a percentage of the plot's height, with no measuring. */
+/* The labels column is as tall as the plot: WebKit ignores a percentage top in a grid area of automatic height. */
 .bc-y-labels {
 	grid-row: 2;
 	grid-column: 2;
 	display: grid;
+	height: var(--bc-height, 16rem);
 	margin-right: 0.5rem;
 }
 
