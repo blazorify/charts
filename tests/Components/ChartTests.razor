@@ -1,0 +1,678 @@
+@inherits ChartTestContext
+
+@code {
+	private static readonly List<Row> ThreeRows = [new("A", 0), new("B", 5), new("C", 10)];
+
+	/// <summary>
+	/// A line series draws one path through its values, at the centre of each category, with 0 at the bottom of
+	/// the plot. This is the basic line chart every developer starts from.
+	/// </summary>
+	[Fact]
+	public void LineSeries_DrawsOnePathThroughTheValues() {
+		var cut = Render(@<Chart Items="ThreeRows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("M16.6667 100L50 50L83.3333 0", cut.Find("path.bc-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// A null value breaks the line instead of dropping to zero, the way a missing month should look.
+	/// </summary>
+	[Fact]
+	public void LineSeries_NullValue_BreaksTheLine() {
+		List<Row> rows = [new("A", 0), new("B", null), new("C", 10)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("M16.6667 100M83.3333 0", cut.Find("path.bc-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// With SpanGaps the line joins across a missing value, as the Website line page's "Span gaps" switch shows.
+	/// </summary>
+	[Fact]
+	public void LineSeries_SpanGaps_JoinsAcrossTheGap() {
+		List<Row> rows = [new("A", 0), new("B", null), new("C", 10)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<LineSeries Value="r => r.A" SpanGaps />
+		</Chart>);
+
+		Assert.Equal("M16.6667 100L83.3333 0", cut.Find("path.bc-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// On a numeric X axis points are placed by value and joined in X order, whatever order the items come in,
+	/// so an unsorted list still draws a line rather than a scribble.
+	/// </summary>
+	[Fact]
+	public void LineSeries_NumericX_JoinsPointsInXOrder() {
+		List<Point> points = [new(3, 30), new(1, 10), new(2, 20)];
+
+		var cut = Render(@<Chart Items="points">
+			<XAxis Value="p => p.X" />
+			<YAxis Min="0" Max="30" />
+			<LineSeries Value="p => p.Y" />
+		</Chart>);
+
+		Assert.Equal("M0 66.6667L50 33.3333L100 0", cut.Find("path.bc-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// A long line with decimation is drawn with at most MaxPoints points, which keeps a 5,000-point series cheap
+	/// over a Blazor Server circuit.
+	/// </summary>
+	[Fact]
+	public void LineSeries_Decimation_DrawsAtMostMaxPoints() {
+		var points = Enumerable.Range(0, 100).Select(i => new Point(i, Math.Sin(i / 5.0))).ToList();
+
+		var cut = Render(@<Chart Items="points">
+			<XAxis Value="p => p.X" />
+			<LineSeries Value="p => p.Y" Decimation="Decimation.Lttb" MaxPoints="10" />
+		</Chart>);
+
+		Assert.Equal(9, cut.Find("path.bc-line").GetAttribute("d")!.Count(c => c == 'L'));
+	}
+
+	/// <summary>
+	/// TickCount asks an axis for more or fewer ticks: ten steps from 0 to 10 label every whole number. The
+	/// Website scales page lets a reader change it.
+	/// </summary>
+	[Fact]
+	public void YAxis_TickCount_ChangesTheNumberOfTicks() {
+		var cut = Render(@<Chart Items="ThreeRows">
+			<YAxis Min="0" Max="10" TickCount="10" />
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal(11, cut.FindAll(".bc-y-labels > span").Count);
+	}
+
+	/// <summary>
+	/// A numeric X axis takes a tick count too.
+	/// </summary>
+	[Fact]
+	public void XAxis_TickCount_ChangesTheNumberOfTicks() {
+		List<Point> points = [new(0, 1), new(10, 2)];
+
+		var cut = Render(@<Chart Items="points">
+			<XAxis Value="p => p.X" TickCount="2" />
+			<LineSeries Value="p => p.Y" />
+		</Chart>);
+
+		var labels = cut.FindAll(".bc-x-labels > span").Select(e => e.TextContent).ToList();
+
+		Assert.Equal(["0", "5", "10"], labels);
+	}
+
+	/// <summary>
+	/// Nice rounds only the bounds taken from the data. A Min or Max the developer gives is kept exactly, so 3 to 97
+	/// puts 3 on the bottom edge and 97 on the top one.
+	/// </summary>
+	[Fact]
+	public void YAxis_Nice_KeepsGivenMinAndMax() {
+		List<Row> rows = [new("A", 3), new("B", 97)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="3" Max="97" />
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("M25 100L75 0", cut.Find("path.bc-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// With only Min given, Nice still rounds the Max taken from the data.
+	/// </summary>
+	[Fact]
+	public void YAxis_Nice_RoundsTheBoundFromTheData() {
+		List<Row> rows = [new("A", 3), new("B", 97)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" />
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("100", cut.FindAll(".bc-y-labels > span")[^1].TextContent);
+	}
+
+	/// <summary>
+	/// A log axis keeps a given Min and Max too, rather than widening them to powers of ten.
+	/// </summary>
+	[Fact]
+	public void YAxis_LogNice_KeepsGivenMinAndMax() {
+		List<Row> rows = [new("A", 3), new("B", 250000)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Scale="Scale.Log" Min="3" Max="250000" />
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("M25 100L75 0", cut.Find("path.bc-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// With Nice off, Min and Max are exact: the value at Min sits on the bottom edge.
+	/// </summary>
+	[Fact]
+	public void YAxis_NotNice_KeepsMinAndMaxExact() {
+		List<Row> rows = [new("A", 3), new("B", 97)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="3" Max="97" Nice="false" />
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("M25 100L75 0", cut.Find("path.bc-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// A log X axis places 1, 10 and 100 at even steps.
+	/// </summary>
+	[Fact]
+	public void XAxis_Log_SpacesPowersOfTenEvenly() {
+		List<Point> points = [new(1, 0), new(10, 0), new(100, 0)];
+
+		var cut = Render(@<Chart Items="points">
+			<XAxis Value="p => p.X" Scale="Scale.Log" />
+			<YAxis Min="0" Max="1" />
+			<LineSeries Value="p => p.Y" />
+		</Chart>);
+
+		Assert.Equal("M0 100L50 100L100 100", cut.Find("path.bc-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// OnDrawn reports how many points a line drew and how long its path is, which is what the Website
+	/// decimation page shows beside the chart.
+	/// </summary>
+	[Fact]
+	public void LineSeries_OnDrawn_ReportsPointsAndPathLength() {
+		var points = Enumerable.Range(0, 100).Select(i => new Point(i, Math.Sin(i / 5.0))).ToList();
+		LineDrawn? drawn = null;
+
+		var cut = Render(@<Chart Items="points">
+			<XAxis Value="p => p.X" />
+			<LineSeries Value="p => p.Y" Decimation="Decimation.Lttb" MaxPoints="10" OnDrawn="d => drawn = d" />
+		</Chart>);
+
+		Assert.NotNull(drawn);
+		Assert.Equal(10, drawn.Points);
+		Assert.Equal(cut.Find("path.bc-line").GetAttribute("d")!.Length, drawn.PathLength);
+	}
+
+	/// <summary>
+	/// A missing value inside a stack of areas pinches that area to nothing rather than cutting a hole, so the
+	/// areas above still sit on the ones below. Website's 100% area page opened dark wedges where Mobile had no Q3.
+	/// </summary>
+	[Fact]
+	public void AreaSeries_StackedMissingValue_PinchesInsteadOfBreaking() {
+		List<Share> shares = [new("Q1", 1, 1, 1), new("Q2", 1, null, 1), new("Q3", 1, 1, 1)];
+
+		var cut = Render(@<Chart Items="shares">
+			<XAxis Value="s => s.Label" />
+			<YAxis Min="0" Max="3" Nice="false" />
+			<AreaSeries Value="s => s.Desktop" Stack="s" />
+			<AreaSeries Value="s => s.Mobile" Stack="s" />
+			<AreaSeries Value="s => s.Tablet" Stack="s" />
+		</Chart>);
+
+		var areas = cut.FindAll("path.bc-area");
+
+		Assert.Equal(1, areas[1].GetAttribute("d")!.Count(c => c == 'M'));
+		Assert.Equal("M16.6667 33.3333L50 66.6667L83.3333 33.3333", cut.FindAll("path.bc-line")[1].GetAttribute("d"));
+		Assert.DoesNotContain(cut.FindAll("title"), title => title.TextContent.Contains("NaN"));
+	}
+
+	/// <summary>
+	/// The labels at the two ends of an axis align inwards, so they stay inside the chart instead of hanging off
+	/// it, as "09:17:00" did on the Website scales page.
+	/// </summary>
+	[Fact]
+	public void XAxis_EdgeLabels_AlignInwards() {
+		List<Point> points = [new(0, 1), new(10, 2)];
+
+		var cut = Render(@<Chart Items="points">
+			<XAxis Value="p => p.X" />
+			<LineSeries Value="p => p.Y" />
+		</Chart>);
+
+		var labels = cut.FindAll(".bc-x-labels > span");
+
+		Assert.Contains("bc-start", labels[0].ClassList);
+		Assert.Contains("bc-end", labels[^1].ClassList);
+		Assert.Empty(labels[1].ClassList);
+	}
+
+	/// <summary>
+	/// Bar series without a shared stack stand side by side in each category, splitting its width.
+	/// </summary>
+	[Fact]
+	public void BarSeries_WithoutStack_StandSideBySide() {
+		List<Row> rows = [new("A", 10, 5), new("B", 10, 5)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<BarSeries Value="r => r.A" />
+			<BarSeries Value="r => r.B" />
+		</Chart>);
+
+		var bars = cut.FindAll("rect.bc-bar");
+
+		Assert.Equal(4, bars.Count);
+		Assert.Equal(("5", "20", "0", "100"), Box(bars[0]));
+		Assert.Equal(("25", "20", "50", "50"), Box(bars[2]));
+	}
+
+	/// <summary>
+	/// Bar series sharing a stack sit on top of each other at the full category width.
+	/// </summary>
+	[Fact]
+	public void BarSeries_SharedStack_SitOnTopOfEachOther() {
+		List<Row> rows = [new("A", 4, 6), new("B", 4, 6)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<BarSeries Value="r => r.A" Stack="s" />
+			<BarSeries Value="r => r.B" Stack="s" />
+		</Chart>);
+
+		var bars = cut.FindAll("rect.bc-bar");
+
+		Assert.Equal(("5", "40", "60", "40"), Box(bars[0]));
+		Assert.Equal(("5", "40", "0", "60"), Box(bars[2]));
+	}
+
+	/// <summary>
+	/// A missing value draws no bar rather than a zero-height one.
+	/// </summary>
+	[Fact]
+	public void BarSeries_NullValue_DrawsNoBar() {
+		List<Row> rows = [new("A", 4), new("B", null)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<BarSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Single(cut.FindAll("rect.bc-bar"));
+	}
+
+	/// <summary>
+	/// Areas stacked as percent fill the plot: the top series always reaches 100%. This is the Website area
+	/// page's "100%" mode.
+	/// </summary>
+	[Fact]
+	public void AreaSeries_PercentStack_TopSeriesReachesTheTop() {
+		List<Row> rows = [new("A", 1, 3), new("B", 2, 2)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="1" />
+			<AreaSeries Value="r => r.A" Stack="s" StackMode="StackMode.Percent" />
+			<AreaSeries Value="r => r.B" Stack="s" />
+		</Chart>);
+
+		var lines = cut.FindAll("path.bc-line");
+
+		Assert.Equal("M25 75L75 50", lines[0].GetAttribute("d"));
+		Assert.Equal("M25 0L75 0", lines[1].GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// An area is closed along its top edge and back along the baseline.
+	/// </summary>
+	[Fact]
+	public void AreaSeries_FillsDownToTheBaseline() {
+		List<Row> rows = [new("A", 5), new("B", 10)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<AreaSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("M25 50L75 0L75 100L25 100Z", cut.Find("path.bc-area").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// Value labels follow the axis format in the current culture: a revenue axis reads "$2", not "2".
+	/// </summary>
+	[Fact]
+	public void YAxis_Format_LabelsTicksInTheCurrentCulture() {
+		var cut = Render(@<Chart Items="ThreeRows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Format="C0" />
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		var labels = cut.FindAll(".bc-y-labels > span").Select(e => e.TextContent).ToList();
+
+		Assert.Equal(["$0", "$2", "$4", "$6", "$8", "$10"], labels);
+	}
+
+	/// <summary>
+	/// A log axis has one tick per power of ten, as the Website scales page shows.
+	/// </summary>
+	[Fact]
+	public void YAxis_Log_TicksArePowersOfTen() {
+		List<Point> points = [new(1, 1), new(2, 100)];
+
+		var cut = Render(@<Chart Items="points">
+			<XAxis Value="p => p.X" />
+			<YAxis Scale="Scale.Log" />
+			<LineSeries Value="p => p.Y" />
+		</Chart>);
+
+		var labels = cut.FindAll(".bc-y-labels > span").Select(e => e.TextContent).ToList();
+
+		Assert.Equal(["1", "10", "100"], labels);
+	}
+
+	/// <summary>
+	/// Dates give a time axis with ticks on calendar boundaries and month labels.
+	/// </summary>
+	[Fact]
+	public void XAxis_Dates_TicksOnMonths() {
+		List<Day> days = [new(new DateTime(2026, 1, 1), 1), new(new DateTime(2026, 2, 1), 2), new(new DateTime(2026, 3, 1), 3)];
+
+		var cut = Render(@<Chart Items="days">
+			<XAxis Value="d => d.Date" />
+			<LineSeries Value="d => d.Value" />
+		</Chart>);
+
+		var labels = cut.FindAll(".bc-x-labels > span").Select(e => e.TextContent).ToList();
+
+		Assert.Equal(["Jan", "Feb", "Mar"], labels);
+	}
+
+	/// <summary>
+	/// Axes and a grid draw without any series, which is how the Website scales page shows a scale on its own.
+	/// </summary>
+	[Fact]
+	public void Axes_WithoutSeries_StillDrawTicksAndGrid() {
+		var cut = Render(@<Chart Items="ThreeRows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="100" />
+			<Grid Vertical />
+		</Chart>);
+
+		Assert.Equal(3, cut.FindAll(".bc-x-labels > span").Count);
+		Assert.Equal(6, cut.FindAll(".bc-y-labels > span").Count);
+		Assert.Empty(cut.FindAll(".bc-empty"));
+		Assert.Equal(6, cut.Find("path.bc-grid").GetAttribute("d")!.Split("H100").Length - 1);
+		Assert.Equal(3, cut.Find("path.bc-grid").GetAttribute("d")!.Split("V100").Length - 1);
+	}
+
+	/// <summary>
+	/// Hovering a marked point shows its series, category and value through a native SVG title.
+	/// </summary>
+	[Fact]
+	public void Markers_CarryATooltip() {
+		var cut = Render(@<Chart Items="ThreeRows">
+			<XAxis Value="r => r.Label" />
+			<LineSeries Value="r => r.A" Name="Revenue" Markers />
+		</Chart>);
+
+		var marker = cut.FindAll("path.bc-marker")[1];
+
+		Assert.Equal("M50 50h0", marker.GetAttribute("d"));
+		Assert.Equal("Revenue · B: 5", marker.QuerySelector("title")!.TextContent);
+	}
+
+	/// <summary>
+	/// Without markers a line still answers hover, through invisible points.
+	/// </summary>
+	[Fact]
+	public void LineWithoutMarkers_StillHasHoverTargets() {
+		var cut = Render(@<Chart Items="ThreeRows">
+			<XAxis Value="r => r.Label" />
+			<LineSeries Value="r => r.A" Name="Revenue" />
+		</Chart>);
+
+		Assert.Empty(cut.FindAll("path.bc-marker"));
+		Assert.Equal(3, cut.FindAll("path.bc-hit").Count);
+	}
+
+	/// <summary>
+	/// A bar carries its value in a native tooltip, formatted like the value axis.
+	/// </summary>
+	[Fact]
+	public void Bars_CarryATooltipInTheAxisFormat() {
+		List<Row> rows = [new("A", 1200)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Format="C0" />
+			<BarSeries Value="r => r.A" Name="Revenue" />
+		</Chart>);
+
+		Assert.Equal("Revenue · A: $1,200", cut.Find("rect.bc-bar title").TextContent);
+	}
+
+	/// <summary>
+	/// The legend lists every series by name, in declared order, with its colour, where it was asked to sit.
+	/// </summary>
+	[Fact]
+	public void Legend_ListsSeriesInOrder() {
+		var cut = Render(@<Chart Items="ThreeRows">
+			<XAxis Value="r => r.Label" />
+			<LineSeries Value="r => r.A" Name="Revenue" Color="red" />
+			<BarSeries Value="r => r.A" Name="Orders" />
+			<Legend Position="LegendPosition.Top" />
+		</Chart>);
+
+		var legend = cut.Find("ul.bc-legend");
+		var entries = legend.QuerySelectorAll("li");
+
+		Assert.Contains("bc-legend-top", legend.ClassList);
+		Assert.Equal(["Revenue", "Orders"], entries.Select(e => e.TextContent));
+		Assert.Contains("--bc-color:red", entries[0].GetAttribute("style"));
+		Assert.Contains("--bc-color:var(--bc-series-2, #f28e2b)", entries[1].GetAttribute("style"));
+	}
+
+	/// <summary>
+	/// A chart with series but no items says so instead of drawing an empty frame.
+	/// </summary>
+	[Fact]
+	public void NoItems_ShowsNoData() {
+		var cut = Render(@<Chart Items="new List<Row>()">
+			<XAxis Value="r => r.Label" />
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("No data", cut.Find(".bc-empty").TextContent);
+	}
+
+	/// <summary>
+	/// The empty message can be replaced.
+	/// </summary>
+	[Fact]
+	public void NoItems_ShowsEmptyContent() {
+		var cut = Render(@<Chart Items="new List<Row>()">
+			<EmptyContent><em>Nothing yet</em></EmptyContent>
+			<ChildContent>
+				<LineSeries Value="r => r.A" />
+			</ChildContent>
+		</Chart>);
+
+		Assert.Equal("Nothing yet", cut.Find(".bc-empty em").TextContent);
+	}
+
+	/// <summary>
+	/// The chart's title and description reach a screen reader through the SVG.
+	/// </summary>
+	[Fact]
+	public void TitleAndDescription_AreOnTheSvg() {
+		var cut = Render(@<Chart Items="ThreeRows" Title="Revenue by month" Description="Rising all year">
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		var svg = cut.Find("svg");
+
+		Assert.Equal("img", svg.GetAttribute("role"));
+		Assert.Equal("Revenue by month", svg.GetAttribute("aria-label"));
+		Assert.Equal("Revenue by month", svg.QuerySelector("title")!.TextContent);
+		Assert.Equal("Rising all year", svg.QuerySelector("desc")!.TextContent);
+	}
+
+	/// <summary>
+	/// Height and any extra attributes land on the chart's root, so a site can size and style it.
+	/// </summary>
+	[Fact]
+	public void HeightAndAttributes_LandOnTheRoot() {
+		var cut = Render(@<Chart Items="ThreeRows" Height="20rem" class="mine" id="sales">
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		var root = cut.Find(".bc-chart");
+
+		Assert.Contains("mine", root.ClassList);
+		Assert.Equal("sales", root.Id);
+		Assert.Contains("--bc-height:20rem", root.GetAttribute("style"));
+	}
+
+	/// <summary>
+	/// The first draw grows the series from the baseline through an SVG animation the script starts.
+	/// </summary>
+	[Fact]
+	public void FirstDraw_Animates() {
+		var cut = Render(@<Chart Items="ThreeRows">
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.NotNull(cut.Find("animateTransform[data-bc-play]"));
+	}
+
+	/// <summary>
+	/// Animate="false" leaves every animation out.
+	/// </summary>
+	[Fact]
+	public void AnimateFalse_RendersNoAnimation() {
+		var cut = Render(@<Chart Items="ThreeRows" Animate="false">
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Empty(cut.FindAll("animate, animateTransform"));
+	}
+
+	/// <summary>
+	/// The library-wide option turns animation off for every chart.
+	/// </summary>
+	[Fact]
+	public void OptionOff_RendersNoAnimation() {
+		Services.AddBlazorifyCharts(o => o.EnableAnimations = false);
+
+		var cut = Render(@<Chart Items="ThreeRows">
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Empty(cut.FindAll("animate, animateTransform"));
+	}
+
+	/// <summary>
+	/// When the data changes the line morphs from its old shape to the new one, which is the Website line page's
+	/// "New data" button.
+	/// </summary>
+	[Fact]
+	public void DataChange_MorphsTheLine() {
+		var cut = Render<Chart<Row>>(@<Chart Items="ThreeRows" AnimationDuration="TimeSpan.FromMilliseconds(800)">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		List<Row> next = [new("A", 10), new("B", 5), new("C", 0)];
+
+		cut.Render(p => p.Add(c => c.Items, next));
+
+		var morph = cut.Find("path.bc-line > animate[attributeName=d]");
+
+		Assert.Equal("M16.6667 100L50 50L83.3333 0", morph.GetAttribute("from"));
+		Assert.Equal("M16.6667 0L50 50L83.3333 100", morph.GetAttribute("to"));
+		Assert.Equal("800ms", morph.GetAttribute("dur"));
+		Assert.True(morph.HasAttribute("data-bc-play"));
+	}
+
+	/// <summary>
+	/// A line whose point count changed cannot morph point by point, so it swaps without a broken animation.
+	/// </summary>
+	[Fact]
+	public void DataChange_NewPointCount_DoesNotMorph() {
+		var cut = Render<Chart<Row>>(@<Chart Items="ThreeRows">
+			<XAxis Value="r => r.Label" />
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		List<Row> next = [new("A", 10), new("B", 5)];
+
+		cut.Render(p => p.Add(c => c.Items, next));
+
+		Assert.Empty(cut.FindAll("path.bc-line > animate"));
+	}
+
+	/// <summary>
+	/// Bars animate their top and height from the previous values, as on the Website bar page.
+	/// </summary>
+	[Fact]
+	public void DataChange_AnimatesBars() {
+		var cut = Render<Chart<Row>>(@<Chart Items="ThreeRows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<BarSeries Value="r => r.A" />
+		</Chart>);
+
+		List<Row> next = [new("A", 10), new("B", 5), new("C", 0)];
+
+		cut.Render(p => p.Add(c => c.Items, next));
+
+		var bar = cut.FindAll("rect.bc-bar")[0];
+
+		Assert.Equal("100", bar.QuerySelector("animate[attributeName=y]")!.GetAttribute("from"));
+		Assert.Equal("0", bar.QuerySelector("animate[attributeName=height]")!.GetAttribute("from"));
+	}
+
+	/// <summary>
+	/// A series taken out of the chart disappears from it.
+	/// </summary>
+	[Fact]
+	public void RemovedSeries_IsNoLongerDrawn() {
+		var cut = Render<Chart<Row>>(@<Chart Items="ThreeRows">
+			<LineSeries Value="r => r.A" />
+			<LineSeries Value="r => r.A" />
+		</Chart>);
+
+		cut.Render(p => p.Add(c => c.ChildContent, (RenderFragment)(@<LineSeries TItem="Row" TValue="double?" Value="r => r.A" />)));
+
+		Assert.Single(cut.FindAll("path.bc-line"));
+	}
+
+	/// <summary>
+	/// A series outside a chart is a mistake worth a clear message.
+	/// </summary>
+	[Fact]
+	public void SeriesOutsideAChart_Throws() {
+		var error = Assert.Throws<InvalidOperationException>(() => Render(@<LineSeries TItem="Row" TValue="double?" Value="r => r.A" />));
+
+		Assert.Contains("inside a Chart", error.Message);
+	}
+
+	private static (string?, string?, string?, string?) Box(AngleSharp.Dom.IElement bar) {
+		return (bar.GetAttribute("x"), bar.GetAttribute("width"), bar.GetAttribute("y"), bar.GetAttribute("height"));
+	}
+}

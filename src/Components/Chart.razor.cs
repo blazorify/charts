@@ -1,0 +1,500 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using Blazorify.Charts.Core;
+using Blazorify.Charts.Core.Data;
+using Blazorify.Charts.Core.Geometry;
+using Blazorify.Charts.Core.Scales;
+using Blazorify.Charts.Options;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Options;
+
+namespace Blazorify.Charts;
+
+/// <summary>
+/// A chart over a list of items, drawn as SVG. Put an <see cref="XAxis{TItem, TValue}"/>, a <see cref="YAxis"/>,
+/// a <see cref="Grid"/>, a <see cref="Legend"/> and any number of series inside it.
+/// </summary>
+/// <remarks>
+/// The plot stretches to the width of its container and to <see cref="Height"/>; labels and the legend are HTML
+/// laid out around it, so text never scales with the plot. Colours, fonts and sizes come from CSS custom
+/// properties (<c>--bc-series-1</c> …, <c>--bc-grid-color</c>, <c>--bc-font-size</c>) the site can set.
+/// </remarks>
+/// <typeparam name="TItem">The type of the items. Each axis and series reads them through its own selector.</typeparam>
+public partial class Chart<TItem> : IDisposable {
+	private const String NumberFormat = "#,##0.##";
+	private const Int32 MaxHoverPoints = 500;
+
+	private static readonly String[] Palette = ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7"];
+
+	private readonly BlazorifyChartsOptions options;
+	private readonly ChartParts parts;
+	private readonly List<(SeriesBase<TItem> Series, Int32 Points, Int32 PathLength)> drawn = [];
+	private Boolean disposed;
+
+	/// <summary>
+	/// Creates a chart that takes its animation defaults from the library options.
+	/// </summary>
+	public Chart(IOptions<BlazorifyChartsOptions> options) {
+		this.options = options.Value;
+		this.parts = new ChartParts(this.Redraw);
+	}
+
+	/// <summary>
+	/// The items to draw. Changes show on the next render, whether the list was replaced or changed in place.
+	/// </summary>
+	[Parameter]
+	public IEnumerable<TItem>? Items { get; set; }
+
+	/// <summary>
+	/// The height of the plot, as any CSS length. Defaults to <c>16rem</c>, or <c>--bc-height</c> where the site
+	/// sets it.
+	/// </summary>
+	[Parameter]
+	public String? Height { get; set; }
+
+	/// <summary>
+	/// The chart's accessible name, read out by screen readers.
+	/// </summary>
+	[Parameter]
+	public String? Title { get; set; }
+
+	/// <summary>
+	/// A longer description for screen readers, such as the trend the chart shows.
+	/// </summary>
+	[Parameter]
+	public String? Description { get; set; }
+
+	/// <summary>
+	/// Whether the chart animates its first draw and data changes, instead of the library option.
+	/// </summary>
+	[Parameter]
+	public Boolean? Animate { get; set; }
+
+	/// <summary>
+	/// How long animations run, instead of the library option.
+	/// </summary>
+	[Parameter]
+	public TimeSpan? AnimationDuration { get; set; }
+
+	/// <summary>
+	/// What the plot shows when there are series but no values to draw. Defaults to "No data".
+	/// </summary>
+	[Parameter]
+	public RenderFragment? EmptyContent { get; set; }
+
+	/// <summary>
+	/// The axes, grid, legend and series.
+	/// </summary>
+	[Parameter]
+	public RenderFragment? ChildContent { get; set; }
+
+	/// <summary>
+	/// Attributes for the chart's root element, such as <c>class</c>, <c>style</c> or <c>id</c>.
+	/// </summary>
+	[Parameter(CaptureUnmatchedValues = true)]
+	public IReadOnlyDictionary<String, Object>? AdditionalAttributes { get; set; }
+
+	private String RootClass {
+		get {
+			return this.AdditionalAttributes is not null && this.AdditionalAttributes.TryGetValue("class", out var value) ? $"bc-chart {value}" : "bc-chart";
+		}
+	}
+
+	private String? RootStyle {
+		get {
+			var height = this.Height is null ? null : $"--bc-height:{this.Height};";
+
+			return this.AdditionalAttributes is not null && this.AdditionalAttributes.TryGetValue("style", out var value) ? $"{height}{value}" : height;
+		}
+	}
+
+	/// <inheritdoc />
+	public void Dispose() {
+		this.disposed = true;
+	}
+
+	// Draws inside a Defer, after the axes and series in ChildContent have registered.
+	private RenderFragment AfterParts(RenderFragment content) {
+		return builder => {
+			builder.OpenComponent<Defer>(0);
+			builder.AddComponentParameter(1, nameof(Defer.ChildContent), content);
+			builder.CloseComponent();
+		};
+	}
+
+	/// <inheritdoc />
+	protected override async Task OnAfterRenderAsync(Boolean firstRender) {
+		// Reported after the render, never during it, so a handler that re-renders the page draws the chart again
+		// with nothing new to report.
+		if (this.drawn.Count > 0) {
+			var drawn = this.drawn.ToList();
+
+			this.drawn.Clear();
+
+			foreach (var (series, points, length) in drawn) {
+				await series.Drawn(points, length);
+			}
+		}
+	}
+
+	private void Redraw() {
+		if (!this.disposed) {
+			_ = this.InvokeAsync(this.StateHasChanged);
+		}
+	}
+
+	private Drawing Draw() {
+		var items = this.Items?.ToList() ?? [];
+		var xAxis = this.parts.XAxis as IXAxis<TItem>;
+		var yAxis = this.parts.YAxis;
+		var series = this.parts.Series.OfType<SeriesBase<TItem>>().ToList();
+		var kind = xAxis is null || series.Any(s => s.Kind == SeriesKind.Bar) ? AxisKind.Band : xAxis.Kind;
+		var chartAnimate = this.Animate ?? this.options.EnableAnimations;
+		var chartDuration = this.AnimationDuration ?? this.options.AnimationDuration;
+
+		// X: each item's key, its position from 0 to 1, and its label.
+		var keys = new Object?[items.Count];
+		var positions = new Double[items.Count];
+		var labels = new String[items.Count];
+		var xTicks = new List<Tick>();
+		BandScale<Object>? band = null;
+
+		for (var i = 0; i < items.Count; i++) {
+			var key = xAxis is null ? i : xAxis.Read(items[i]);
+
+			keys[i] = kind == AxisKind.Time ? Values.ToDateTime(key) : key;
+			positions[i] = Double.NaN;
+		}
+
+		switch (kind) {
+			case AxisKind.Band: {
+				band = new BandScale<Object>(keys.OfType<Object>());
+
+				for (var i = 0; i < items.Count; i++) {
+					if (keys[i] is not null) {
+						positions[i] = band.Map(keys[i]!);
+						labels[i] = Values.Format(keys[i], xAxis?.Format);
+					}
+				}
+
+				if (xAxis is not null) {
+					xTicks.AddRange(band.Keys.Select(key => new Tick(band.Map(key), Values.Format(key, xAxis.Format))));
+				}
+
+				break;
+			}
+			case AxisKind.Linear: {
+				var numbers = keys.Select(Values.ToDouble).Where(Double.IsFinite).ToList();
+				var (place, ticks) = Fit(numbers, xAxis!.Min, xAxis.Max, xAxis.Scale, xAxis.Nice, xAxis.TickCount);
+
+				for (var i = 0; i < items.Count; i++) {
+					var number = Values.ToDouble(keys[i]);
+
+					if (Double.IsFinite(number)) {
+						positions[i] = place(number);
+						labels[i] = number.ToString(xAxis.Format ?? NumberFormat, CultureInfo.CurrentCulture);
+					}
+				}
+
+				xTicks.AddRange(ticks.Select(tick => new Tick(place(tick), tick.ToString(xAxis.Format ?? NumberFormat, CultureInfo.CurrentCulture))));
+				break;
+			}
+			default: {
+				var dates = keys.OfType<DateTime>().ToList();
+
+				if (dates.Count == 0) {
+					break;
+				}
+
+				var scale = new TimeScale(dates.Min(), dates.Max(), xAxis!.TickCount ?? 6);
+				var format = xAxis.Format ?? scale.Interval().Unit switch {
+					TimeUnit.Year => "yyyy",
+					TimeUnit.Month => "MMM",
+					TimeUnit.Week or TimeUnit.Day => "MMM d",
+					TimeUnit.Second => "HH:mm:ss",
+					_ => "HH:mm",
+				};
+
+				for (var i = 0; i < items.Count; i++) {
+					if (keys[i] is DateTime date) {
+						positions[i] = scale.Map(date);
+						labels[i] = date.ToString(xAxis.Format ?? "g", CultureInfo.CurrentCulture);
+					}
+				}
+
+				xTicks.AddRange(scale.Ticks().Select(tick => new Tick(scale.Map(tick), tick.ToString(format, CultureInfo.CurrentCulture))));
+				break;
+			}
+		}
+
+		// Values: what each series reads, and where stacked series start and end.
+		var raw = new Double[series.Count][];
+		var lows = new Double[series.Count][];
+		var highs = new Double[series.Count][];
+
+		for (var s = 0; s < series.Count; s++) {
+			raw[s] = new Double[items.Count];
+			lows[s] = new Double[items.Count];
+
+			for (var i = 0; i < items.Count; i++) {
+				raw[s][i] = Double.IsNaN(positions[i]) ? Double.NaN : series[s].Read(items[i]);
+				lows[s][i] = Double.NaN;
+			}
+
+			highs[s] = (Double[])raw[s].Clone();
+		}
+
+		var placed = Enumerable.Range(0, items.Count).Where(i => !Double.IsNaN(positions[i])).ToList();
+		var stacks = Enumerable.Range(0, series.Count)
+			.Where(s => series[s].Kind != SeriesKind.Line && series[s].StackName is not null)
+			.GroupBy(s => (series[s].Kind, series[s].StackName));
+
+		foreach (var stack in stacks) {
+			var members = stack.ToList();
+			var mode = members.Any(s => series[s].Stacking == StackMode.Percent) ? StackMode.Percent : StackMode.Normal;
+			// A missing value in a stack of areas counts as zero, so its area pinches shut instead of cutting a hole
+			// the areas above would fall into.
+			var missing = stack.Key.Kind == SeriesKind.Area ? 0 : (Double?)null;
+			var input = members
+				.Select(s => (IReadOnlyList<(Object Key, Double? Value)>)placed.Select(i => (keys[i]!, Double.IsFinite(raw[s][i]) ? raw[s][i] : missing)).ToList())
+				.ToList();
+			var stacked = Stacker.Stack(input, mode);
+
+			for (var m = 0; m < members.Count; m++) {
+				for (var p = 0; p < placed.Count; p++) {
+					lows[members[m]][placed[p]] = stacked[m][p].Low;
+					highs[members[m]][placed[p]] = stacked[m][p].High;
+				}
+			}
+		}
+
+		// Y: the range covers every value drawn, and zero wherever something is filled or stands on the baseline.
+		var found = highs.Concat(lows).SelectMany(values => values).Where(Double.IsFinite).ToList();
+		var filled = series.Any(s => s.Kind != SeriesKind.Line);
+		var yFormat = yAxis?.Format ?? NumberFormat;
+		var yScale = yAxis?.Scale ?? Scale.Linear;
+
+		if (filled && yScale == Scale.Linear) {
+			found.Add(0);
+		}
+
+		var (map, yValues) = Fit(found, yAxis?.Min, yAxis?.Max, yScale, yAxis?.Nice ?? true, yAxis?.TickCount);
+		var baseline = yScale == Scale.Log ? 0 : Math.Clamp(map(0), 0, 1);
+
+		var yTicks = yValues.Select(value => new Tick(map(value), value.ToString(yFormat, CultureInfo.CurrentCulture))).ToList();
+		var grid = new StringBuilder();
+
+		if (this.parts.Grid is { Horizontal: true }) {
+			foreach (var tick in yTicks) {
+				grid.Append("M0 ").Append(SvgNumber.Format(Plot(tick.Position))).Append("H100");
+			}
+		}
+
+		if (this.parts.Grid is { Vertical: true }) {
+			foreach (var tick in xTicks) {
+				grid.Append('M').Append(SvgNumber.Format(tick.Position * 100)).Append(" 0V100");
+			}
+		}
+
+		// Shapes: one group per series, in declared order.
+		var slots = series.Where(s => s.Kind == SeriesKind.Bar).Select(s => s.StackName ?? $"\0{series.IndexOf(s)}").Distinct().ToList();
+		var shapes = new List<Shape>(series.Count);
+		var order = placed.OrderBy(i => positions[i]).ToList();
+
+		for (var s = 0; s < series.Count; s++) {
+			var current = series[s];
+			var shape = new Shape {
+				Series = current,
+				Name = current.Name ?? $"Series {s + 1}",
+				Style = $"--bc-color:{current.Color ?? $"var(--bc-series-{(s % Palette.Length) + 1}, {Palette[s % Palette.Length]})"}",
+				Class = current.Class,
+				Animate = current.Animate ?? chartAnimate,
+				Duration = Duration(current.AnimationDuration ?? chartDuration),
+				ShowMarkers = current.ShowMarkers,
+			};
+			var bars = new Dictionary<Int32, (Double Y, Double Height)>();
+
+			if (current.Kind == SeriesKind.Bar) {
+				var slot = slots.IndexOf(current.StackName ?? $"\0{s}");
+				var width = band!.Bandwidth / slots.Count;
+
+				foreach (var i in order) {
+					var high = map(highs[s][i]);
+
+					if (!Double.IsFinite(high)) {
+						continue;
+					}
+
+					var low = Double.IsFinite(lows[s][i]) ? map(lows[s][i]) : baseline;
+					var top = Plot(Math.Max(low, high));
+					var height = Math.Abs(high - low) * 100;
+
+					bars[i] = (top, height);
+					shape.Bars.Add(new Bar(
+						i,
+						SvgNumber.Format((band.Start(keys[i]!) + (slot * width)) * 100),
+						SvgNumber.Format(width * 100),
+						top,
+						height,
+						$"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"
+					));
+				}
+			} else {
+				var top = order.Select(i => new PlotPoint(positions[i] * 100, Plot(map(highs[s][i])))).ToList();
+				var points = top;
+
+				if (current.Kind == SeriesKind.Area) {
+					var bottom = order.Select(i => new PlotPoint(positions[i] * 100, Plot(Double.IsFinite(lows[s][i]) ? map(lows[s][i]) : (Double.IsFinite(highs[s][i]) ? baseline : Double.NaN)))).ToList();
+
+					shape.Area = PathBuilder.Area(top, bottom, current.LineCurve, spanGaps: current.JoinGaps);
+				} else if (current.Reduction != Decimation.None) {
+					points = [.. current.Reduction == Decimation.Lttb ? Decimator.Lttb(top, current.ReductionTarget) : Decimator.MinMax(top, current.ReductionTarget)];
+				}
+
+				shape.Line = PathBuilder.Line(points, current.LineCurve, spanGaps: current.JoinGaps);
+
+				var drawn = (points.Count(point => !point.IsGap), shape.Line.Length);
+
+				if (drawn != current.LastDrawn) {
+					current.LastDrawn = drawn;
+					this.drawn.Add((current, drawn.Item1, drawn.Item2));
+				}
+
+				if (points.Count(point => !point.IsGap) <= MaxHoverPoints) {
+					var indexes = new Dictionary<PlotPoint, Int32>();
+
+					for (var p = 0; p < top.Count; p++) {
+						indexes.TryAdd(top[p], order[p]);
+					}
+
+					foreach (var point in points.Where(point => !point.IsGap)) {
+						var i = indexes[point];
+
+						if (!Double.IsFinite(raw[s][i])) {
+							continue;
+						}
+
+						shape.Markers.Add(new Marker($"M{SvgNumber.Format(point.X)} {SvgNumber.Format(point.Y)}h0", $"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"));
+					}
+				}
+			}
+
+			// A change of shape starts a new version, animated from what was drawn before when the two have the
+			// same structure: SVG can only interpolate paths whose commands match one for one.
+			var markers = shape.Markers.Select(marker => marker.Path).ToList();
+			var signature = $"{shape.Line}|{shape.Area}|{String.Join(';', bars.Select(bar => $"{bar.Key}:{bar.Value.Y}:{bar.Value.Height}"))}";
+
+			if (signature != current.LastSignature) {
+				current.LineFrom = Morphable(current.LastLine, shape.Line) ? current.LastLine : null;
+				current.AreaFrom = Morphable(current.LastArea, shape.Area) ? current.LastArea : null;
+				current.MarkersFrom = current.LastMarkers is not null && current.LastMarkers.Count == markers.Count ? current.LastMarkers : null;
+				current.BarsFrom = current.LastBars;
+				current.LastSignature = signature;
+				current.LastLine = shape.Line;
+				current.LastArea = shape.Area;
+				current.LastMarkers = markers;
+				current.LastBars = bars;
+				current.Version++;
+			}
+
+			shape.Version = current.Version;
+			shapes.Add(shape);
+		}
+
+		return new Drawing(
+			xTicks,
+			yTicks,
+			grid.ToString(),
+			shapes,
+			series.Count > 0 && !highs.Any(values => values.Any(Double.IsFinite)),
+			chartAnimate,
+			Duration(chartDuration)
+		);
+	}
+
+	// A value axis over the values found, or over Min and Max where they are given. Nice rounds the ends outwards
+	// whichever way they were set.
+	private static (Func<Double, Double> Map, IReadOnlyList<Double> Ticks) Fit(IReadOnlyCollection<Double> values, Double? min, Double? max, Scale scale, Boolean nice, Int32? tickCount) {
+		if (scale == Scale.Log) {
+			var positive = values.Where(value => value > 0).ToList();
+			var rounded = new LogScale(min ?? (positive.Count > 0 ? positive.Min() : 1), max ?? (positive.Count > 0 ? positive.Max() : 10), nice);
+			var log = new LogScale(min ?? rounded.Min, max ?? rounded.Max, false);
+
+			return (log.Map, log.Ticks());
+		}
+
+		// Nice rounds only the bounds found in the data; a Min or Max the developer gave is kept as given.
+		var count = tickCount ?? 5;
+		var extended = new LinearScale(min ?? (values.Count > 0 ? values.Min() : 0), max ?? (values.Count > 0 ? values.Max() : 1), nice, count);
+		var linear = new LinearScale(min ?? extended.Min, max ?? extended.Max, false, count);
+
+		return (linear.Map, linear.Ticks());
+	}
+
+	// Plot space runs 0..100 with Y growing downwards, as SVG draws it.
+	private static Double Plot(Double position) {
+		return Double.IsFinite(position) ? (1 - position) * 100 : Double.NaN;
+	}
+
+	private static String Duration(TimeSpan duration) {
+		return $"{((Int32)duration.TotalMilliseconds).ToString(CultureInfo.InvariantCulture)}ms";
+	}
+
+	private static Boolean Morphable(String? from, String? to) {
+		return !String.IsNullOrEmpty(from) && !String.IsNullOrEmpty(to) && from.Where(Char.IsLetter).SequenceEqual(to.Where(Char.IsLetter));
+	}
+
+	private static String? EdgeClass(Double position) {
+		if (position < 0.01) {
+			return "bc-start";
+		}
+
+		if (position > 0.99) {
+			return "bc-end";
+		}
+
+		return null;
+	}
+
+	private static String Percent(Double position) {
+		return $"{SvgNumber.Format(position * 100)}%";
+	}
+
+	private sealed record Drawing(IReadOnlyList<Tick> XTicks, IReadOnlyList<Tick> YTicks, String Grid, IReadOnlyList<Shape> Shapes, Boolean Empty, Boolean Animate, String Duration);
+
+	private sealed record Tick(Double Position, String Label);
+
+	private sealed record Marker(String Path, String Title);
+
+	private sealed record Bar(Int32 Index, String X, String Width, Double Y, Double Height, String Title);
+
+	private sealed class Shape {
+		public SeriesBase<TItem> Series { get; init; } = null!;
+
+		public String Name { get; init; } = String.Empty;
+
+		public String Style { get; init; } = String.Empty;
+
+		public String? Class { get; init; }
+
+		public Boolean Animate { get; init; }
+
+		public String Duration { get; init; } = String.Empty;
+
+		public Boolean ShowMarkers { get; init; }
+
+		public Int32 Version { get; set; }
+
+		public String? Line { get; set; }
+
+		public String? Area { get; set; }
+
+		public List<Marker> Markers { get; } = [];
+
+		public List<Bar> Bars { get; } = [];
+	}
+}

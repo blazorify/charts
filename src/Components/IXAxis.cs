@@ -1,0 +1,26 @@
+using System;
+
+namespace Blazorify.Charts;
+
+/// <summary>
+/// What a chart reads from its X axis without knowing the axis's value type.
+/// </summary>
+internal interface IXAxis<TItem> {
+	AxisKind Kind { get; }
+
+	String? Format { get; }
+
+	String? Title { get; }
+
+	Double? Min { get; }
+
+	Double? Max { get; }
+
+	Boolean Nice { get; }
+
+	Int32? TickCount { get; }
+
+	Scale Scale { get; }
+
+	Object? Read(TItem item);
+}

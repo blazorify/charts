@@ -1,0 +1,14 @@
+@page "/static"
+
+<PageTitle>Static chart</PageTitle>
+
+<Chart Items="this.Sales" Title="Revenue by month" AnimationDuration="TimeSpan.FromSeconds(2)" style="max-width: 40rem">
+	<XAxis Value="s => s.Month" />
+	<YAxis Min="0" Format="N0" />
+	<Grid />
+	<LineSeries Value="s => s.Revenue" Name="Revenue" Markers />
+	<BarSeries Value="s => s.Orders" Name="Orders" />
+	<Legend />
+</Chart>
+
+<Sparkline Values="this.Sales.Select(s => s.Revenue)" Min="0" Area Title="Revenue trend" style="max-width: 10rem" />

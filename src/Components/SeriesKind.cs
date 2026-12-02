@@ -1,0 +1,7 @@
+namespace Blazorify.Charts;
+
+internal enum SeriesKind {
+	Line,
+	Area,
+	Bar,
+}

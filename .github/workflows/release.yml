@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
 
 jobs:
   build-and-test:
@@ -24,6 +27,9 @@ jobs:
 
       - name: Build
         run: dotnet build --no-restore --configuration Release
+
+      - name: Install Playwright browsers
+        run: pwsh tests/Browser/bin/Release/net10.0/playwright.ps1 install --with-deps chromium firefox webkit
 
       - name: Test
         run: dotnet test --no-build --configuration Release

@@ -1,0 +1,39 @@
+@namespace Blazorify.Charts
+
+@{
+	var drawing = this.Draw();
+}
+<svg @attributes="this.AdditionalAttributes" class="@this.RootClass" style="@this.RootStyle" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="@this.Title">
+	@if (this.Title is not null)
+	{
+		<title>@this.Title</title>
+	}
+	@if (drawing.Line.Length > 0)
+	{
+		<g transform="translate(0 100)">
+			<g>
+				@if (drawing.Animate)
+				{
+					<animateTransform attributeName="transform" type="scale" from="1 0" to="1 1" dur="@drawing.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+				}
+				<g transform="translate(0 -100)">
+					@if (drawing.Area is not null)
+					{
+						<path class="bc-spark-area" d="@drawing.Area">
+							@if (drawing.Animate && this.areaFrom is not null)
+							{
+								<animate @key="this.version" attributeName="d" from="@this.areaFrom" to="@drawing.Area" dur="@drawing.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+							}
+						</path>
+					}
+					<path class="bc-spark-line" d="@drawing.Line" vector-effect="non-scaling-stroke">
+						@if (drawing.Animate && this.lineFrom is not null)
+						{
+							<animate @key="this.version" attributeName="d" from="@this.lineFrom" to="@drawing.Line" dur="@drawing.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+						}
+					</path>
+				</g>
+			</g>
+		</g>
+	}
+</svg>
