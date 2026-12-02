@@ -8,4 +8,5 @@ internal enum SeriesKind {
 	Scatter,
 	Bubble,
 	Radar,
+	PolarArea,
 }
