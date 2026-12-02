@@ -24,7 +24,8 @@ public sealed class BarSeries<TItem, TValue> : SeriesBase<TItem> {
 	/// to an end. A null start draws no bar.
 	/// </summary>
 	/// <remarks>
-	/// A bar with <see cref="From"/> cannot <see cref="Stack"/>.
+	/// A bar with <see cref="From"/> cannot <see cref="Stack"/>. Such bars stand on nothing, so the value axis fits
+	/// their ranges without reaching down to zero; set <c>Min="0"</c> on the <see cref="YAxis"/> to bring zero back.
 	/// </remarks>
 	[Parameter]
 	public Func<TItem, TValue>? From { get; set; }
