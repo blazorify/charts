@@ -90,6 +90,84 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// A pie stays round in a chart far wider than it is tall, filling the plot's height.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Pie_IsRound(string engine) {
+		var page = await this.Open(engine, "/pie", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		var plot = await Box(page, ".bc-plot");
+		var (x, y) = (Centre(plot), Middle(plot));
+
+		Assert.True(plot.Width > plot.Height * 1.5, $"The plot is {plot.Width}px by {plot.Height}px.");
+
+		foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) {
+			Assert.Equal(plot.Height / 2, await Radius(page, x, y, dx, dy), 1.5);
+		}
+	}
+
+	/// <summary>
+	/// A slice is filled solid to its middle, with no seam where its two halves meet.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Pie_SlicesAreSolid(string engine) {
+		var page = await this.Open(engine, "/pie", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		var plot = await Box(page, ".bc-plot");
+
+		// Desktop's middle is three o'clock; halfway through the ring is where a seam would show.
+		Assert.Equal("78,121,167", await ColourAt(page, Centre(plot) + (plot.Height * 0.375), Middle(plot)));
+	}
+
+	/// <summary>
+	/// Pointing into a slice hits that slice, whose title names it with its value and share; the doughnut's hole
+	/// hits nothing.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Pie_SliceIsWhatThePointerHits(string engine) {
+		var page = await this.Open(engine, "/pie", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		var plot = await Box(page, ".bc-plot");
+		var (x, y, radius) = (Centre(plot), Middle(plot), plot.Height / 2);
+
+		// Desktop runs from twelve to six o'clock, so three o'clock at three quarters of the radius is inside it.
+		Assert.Equal("Desktop: 50 (50%)", await TitleAt(page, x + (radius * 0.75), y));
+		Assert.Equal("Tablet: 20 (20%)", await TitleAt(page, x - (radius * 0.4), y - (radius * 0.7)));
+		Assert.Null(await TitleAt(page, x, y));
+	}
+
+	/// <summary>
+	/// The pie grows from its centre on first draw.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Pie_FirstDraw_GrowsFromTheCentre(string engine) {
+		var page = await this.Open(engine, "/pie", new());
+		var plot = await Box(page, ".bc-plot");
+
+		await page.WaitForTimeoutAsync(400);
+
+		var early = await Radius(page, Centre(plot), Middle(plot), 1, 0);
+
+		await page.WaitForTimeoutAsync(2200);
+
+		var final = await Radius(page, Centre(plot), Middle(plot), 1, 0);
+
+		Assert.True(early < final * 0.9, $"Early {early}px, final {final}px.");
+	}
+
+	/// <summary>
 	/// Markers are round 7px dots although the plot is stretched to any aspect ratio, where a circle would become
 	/// an ellipse. Measured on a screenshot, since engines disagree on the bounding box and the hit area of a
 	/// non-scaling stroke: the width and height of the coloured pixels, with everything else hidden.
@@ -253,6 +331,45 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 			return [Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1];
 		}
 		""";
+
+	// How far from a centre, in one direction, the outermost point that hits a slice lies: a pie's radius measured
+	// by hit testing, since engines size the bounding box of an arc differently.
+	private static async Task<double> Radius(IPage page, double x, double y, int dx, int dy) {
+		return await page.EvaluateAsync<double>(
+			"""
+			({ x, y, dx, dy }) => {
+				for (let distance = 400; distance > 0; distance -= 0.5) {
+					if (document.elementFromPoint(x + (dx * distance), y + (dy * distance))?.closest('.bc-slice')) {
+						return distance;
+					}
+				}
+				return 0;
+			}
+			""",
+			new { x, y, dx, dy }
+		);
+	}
+
+	// The colour of the pixel at a point, read from a screenshot.
+	private static async Task<string> ColourAt(IPage page, double x, double y) {
+		var png = await page.ScreenshotAsync(new() { Clip = new() { X = (float)x, Y = (float)y, Width = 1, Height = 1 } });
+
+		return await page.EvaluateAsync<string>(
+			"""
+			async source => {
+				const image = new Image();
+				image.src = source;
+				await image.decode();
+				const canvas = document.createElement('canvas');
+				[canvas.width, canvas.height] = [image.width, image.height];
+				const context = canvas.getContext('2d');
+				context.drawImage(image, 0, 0);
+				return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)].join(',');
+			}
+			""",
+			$"data:image/png;base64,{Convert.ToBase64String(png)}"
+		);
+	}
 
 	private static async Task<string?> TitleAt(IPage page, double x, double y) {
 		return await page.EvaluateAsync<string?>(

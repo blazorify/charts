@@ -105,12 +105,42 @@ namespace Blazorify.Charts.Core.Geometry {
 		}
 
 		/// <summary>
+		/// A pie or doughnut slice as one closed path whose edges are each two arcs under 180 degrees, so every
+		/// slice, a full turn included, has the same commands and flags and SVG can morph one into another.
+		/// </summary>
+		public static String Slice(Double centerX, Double centerY, Double outerRadius, Double innerRadius, Double startAngle, Double endAngle) {
+			var middle = (startAngle + endAngle) / 2;
+			var path = new StringBuilder();
+
+			innerRadius = Math.Clamp(innerRadius, 0, outerRadius);
+			path.Append('M').Append(Pair(Polar(centerX, centerY, outerRadius, startAngle)));
+			AppendArc(path, outerRadius, 1, Polar(centerX, centerY, outerRadius, middle));
+			AppendArc(path, outerRadius, 1, Polar(centerX, centerY, outerRadius, endAngle));
+
+			if (innerRadius > 0) {
+				path.Append('L').Append(Pair(Polar(centerX, centerY, innerRadius, endAngle)));
+				AppendArc(path, innerRadius, 0, Polar(centerX, centerY, innerRadius, middle));
+				AppendArc(path, innerRadius, 0, Polar(centerX, centerY, innerRadius, startAngle));
+			} else {
+				path.Append('L').Append(SvgNumber.Format(centerX)).Append(' ').Append(SvgNumber.Format(centerY));
+			}
+
+			path.Append('Z');
+
+			return path.ToString();
+		}
+
+		/// <summary>
 		/// The point at an angle in degrees, 0 at twelve o'clock, growing clockwise (SVG's Y grows downwards).
 		/// </summary>
 		public static (Double X, Double Y) Polar(Double centerX, Double centerY, Double radius, Double angle) {
 			var radians = angle * Math.PI / 180;
 
 			return (centerX + (radius * Math.Sin(radians)), centerY - (radius * Math.Cos(radians)));
+		}
+
+		private static void AppendArc(StringBuilder path, Double radius, Int32 clockwise, (Double X, Double Y) end) {
+			path.Append('A').Append(SvgNumber.Format(radius)).Append(' ').Append(SvgNumber.Format(radius)).Append(" 0 0 ").Append(clockwise).Append(' ').Append(Pair(end));
 		}
 
 		private static IEnumerable<List<PlotPoint>> Runs(IReadOnlyList<PlotPoint> points, Boolean spanGaps) {

@@ -155,6 +155,22 @@ public class PathBuilderTests {
 	}
 
 	[Fact]
+	public void Slice_Pie_IsOnePathWithTwoArcsClosingAtTheCentre() {
+		Assert.Equal("M50 0A50 50 0 0 1 85.3553 14.6447A50 50 0 0 1 100 50L50 50Z", PathBuilder.Slice(50, 50, 50, 0, 0, 90));
+	}
+
+	[Fact]
+	public void Slice_Doughnut_ReturnsAlongTheInnerEdgeInTwoArcs() {
+		Assert.Equal("M50 0A50 50 0 0 1 85.3553 14.6447A50 50 0 0 1 100 50L75 50A25 25 0 0 0 67.6777 32.3223A25 25 0 0 0 50 25Z", PathBuilder.Slice(50, 50, 50, 25, 0, 90));
+	}
+
+	[Fact]
+	public void Slice_AnySweep_NeverSetsTheLargeArcFlag() {
+		Assert.DoesNotContain(" 0 1 1 ", PathBuilder.Slice(50, 50, 50, 25, 0, 350));
+		Assert.Equal(1, PathBuilder.Slice(50, 50, 50, 0, 0, 360).Count(c => c == 'M'));
+	}
+
+	[Fact]
 	public void Paths_UnderCommaCulture_UseDots() {
 		using var _ = new CultureScope();
 

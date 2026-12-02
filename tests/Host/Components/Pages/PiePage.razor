@@ -1,0 +1,8 @@
+@page "/pie"
+
+<PageTitle>Pie chart</PageTitle>
+
+<Chart Items="this.Shares" Title="Visits by device" AnimationDuration="TimeSpan.FromSeconds(2)" style="max-width: 40rem">
+	<PieSeries Value="s => s.Visits" Label="s => s.Device" InnerRadius="0.5" />
+	<Legend />
+</Chart>
