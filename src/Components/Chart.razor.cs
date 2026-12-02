@@ -192,6 +192,10 @@ public partial class Chart<TItem> : IDisposable {
 			return this.DrawRadar(items, xAxis, yAxis, series, chartAnimate, chartDuration);
 		}
 
+		if (series.Any(s => s.Floats && s.StackName is not null)) {
+			throw new InvalidOperationException("A BarSeries with From cannot Stack: a range has no place in a stack.");
+		}
+
 		if (rightAxis is null && series.Any(s => s.Axis == AxisSide.Right)) {
 			throw new InvalidOperationException("A series on AxisSide.Right needs a YAxis with Side=\"AxisSide.Right\".");
 		}
@@ -288,6 +292,17 @@ public partial class Chart<TItem> : IDisposable {
 			}
 
 			highs[s] = (Double[])raw[s].Clone();
+
+			if (series[s].Floats) {
+				for (var i = 0; i < items.Count; i++) {
+					lows[s][i] = Double.IsNaN(positions[i]) ? Double.NaN : series[s].ReadFrom(items[i]);
+
+					// A range missing either end has nothing to draw, not a bar from the baseline.
+					if (!Double.IsFinite(lows[s][i])) {
+						highs[s][i] = Double.NaN;
+					}
+				}
+			}
 		}
 
 		var placed = Enumerable.Range(0, items.Count).Where(i => !Double.IsNaN(positions[i])).ToList();
@@ -379,7 +394,9 @@ public partial class Chart<TItem> : IDisposable {
 						SvgNumber.Format(width * 100),
 						start,
 						length,
-						$"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"
+						current.Floats
+							? $"{shape.Name} · {labels[i]}: {lows[s][i].ToString(yFormat, CultureInfo.CurrentCulture)} – {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"
+							: $"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"
 					));
 				}
 			} else if (current is IBubbleSeries<TItem> bubble) {
@@ -665,7 +682,7 @@ public partial class Chart<TItem> : IDisposable {
 		var format = axis?.Format ?? NumberFormat;
 		var scale = axis?.Scale ?? Scale.Linear;
 
-		if (scale == Scale.Linear && on.Any(s => series[s].Kind is SeriesKind.Area or SeriesKind.Bar)) {
+		if (scale == Scale.Linear && on.Any(s => series[s].Kind is SeriesKind.Area or SeriesKind.Bar && !series[s].Floats)) {
 			found.Add(0);
 		}
 

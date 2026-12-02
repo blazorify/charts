@@ -71,6 +71,17 @@ public abstract class SeriesBase<TItem> : ComponentBase, IDisposable {
 		}
 	}
 
+	// A floating bar starts where ReadFrom says instead of the baseline.
+	internal virtual Boolean Floats {
+		get {
+			return false;
+		}
+	}
+
+	internal virtual Double ReadFrom(TItem item) {
+		return Double.NaN;
+	}
+
 	internal virtual String? StackName {
 		get {
 			return null;

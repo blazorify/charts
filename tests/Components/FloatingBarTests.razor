@@ -1,0 +1,100 @@
+@inherits ChartTestContext
+
+@code {
+	private static readonly List<Row> Week = [new("Mon", 4, 12), new("Tue", 6, 14)];
+
+	private static (string X, string Width, string Y, string Height) Box(AngleSharp.Dom.IElement bar) {
+		return (bar.GetAttribute("x")!, bar.GetAttribute("width")!, bar.GetAttribute("y")!, bar.GetAttribute("height")!);
+	}
+
+	/// <summary>
+	/// From sets where each bar starts, so a bar spans a range: a day's low to its high temperature, as Chart.js
+	/// draws a bar given [min, max].
+	/// </summary>
+	[Fact]
+	public void BarSeries_From_StartsTheBarThere() {
+		var cut = Render(@<Chart Items="Week">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="20" Nice="false" />
+			<BarSeries From="r => r.A" Value="r => r.B" />
+		</Chart>);
+
+		var bars = cut.FindAll("rect.bc-bar");
+
+		Assert.Equal(("40", "40"), (Box(bars[0]).Y, Box(bars[0]).Height));
+		Assert.Equal(("30", "40"), (Box(bars[1]).Y, Box(bars[1]).Height));
+	}
+
+	/// <summary>
+	/// The tooltip gives the range, low to high.
+	/// </summary>
+	[Fact]
+	public void BarSeries_From_TooltipShowsTheRange() {
+		var cut = Render(@<Chart Items="Week">
+			<XAxis Value="r => r.Label" />
+			<BarSeries Name="Temperature" From="r => r.A" Value="r => r.B" />
+		</Chart>);
+
+		Assert.Equal("Temperature · Mon: 4 – 12", cut.Find("rect.bc-bar > title").TextContent);
+	}
+
+	/// <summary>
+	/// Floating bars stand on nothing, so the value axis fits the ranges and does not reach down to zero: temperatures
+	/// between 4 and 14 would otherwise sit in the top half of the plot.
+	/// </summary>
+	[Fact]
+	public void BarSeries_From_AxisLeavesOutZero() {
+		var cut = Render(@<Chart Items="Week">
+			<XAxis Value="r => r.Label" />
+			<YAxis />
+			<BarSeries From="r => r.A" Value="r => r.B" />
+		</Chart>);
+
+		Assert.DoesNotContain("0", cut.FindAll(".bc-y-labels > span").Select(label => label.TextContent));
+	}
+
+	/// <summary>
+	/// A missing low or high draws no bar for that item, rather than one from the baseline.
+	/// </summary>
+	[Fact]
+	public void BarSeries_From_NullEndDrawsNoBar() {
+		List<Row> rows = [new("Mon", null, 12), new("Tue", 6, null), new("Wed", 5, 9)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<BarSeries From="r => r.A" Value="r => r.B" />
+		</Chart>);
+
+		Assert.Equal("Series 1 · Wed: 5 – 9", Assert.Single(cut.FindAll("rect.bc-bar > title")).TextContent);
+	}
+
+	/// <summary>
+	/// A horizontal chart draws the range from left to right, as a Gantt chart does.
+	/// </summary>
+	[Fact]
+	public void BarSeries_From_Horizontal() {
+		var cut = Render(@<Chart Items="Week" Orientation="ChartOrientation.Horizontal">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="20" Nice="false" />
+			<BarSeries From="r => r.A" Value="r => r.B" />
+		</Chart>);
+
+		var bars = cut.FindAll("rect.bc-bar");
+
+		Assert.Equal(("20", "40"), (Box(bars[0]).X, Box(bars[0]).Width));
+		Assert.Equal(("30", "40"), (Box(bars[1]).X, Box(bars[1]).Width));
+	}
+
+	/// <summary>
+	/// A range has no place in a stack, so a bar with both From and Stack is refused.
+	/// </summary>
+	[Fact]
+	public void BarSeries_FromWithStack_Throws() {
+		var error = Assert.Throws<InvalidOperationException>(() => Render(@<Chart Items="Week">
+			<XAxis Value="r => r.Label" />
+			<BarSeries From="r => r.A" Value="r => r.B" Stack="s" />
+		</Chart>));
+
+		Assert.Contains("From", error.Message);
+	}
+}
