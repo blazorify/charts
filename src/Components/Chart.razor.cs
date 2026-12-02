@@ -159,6 +159,7 @@ public partial class Chart<TItem> : IDisposable {
 		var items = this.Items?.ToList() ?? [];
 		var xAxis = this.parts.XAxis as IXAxis<TItem>;
 		var yAxis = this.parts.YAxis;
+		var rightAxis = this.parts.RightYAxis;
 		var series = this.parts.Series.OfType<SeriesBase<TItem>>().ToList();
 		var kind = xAxis is null || series.Any(s => s.Kind == SeriesKind.Bar) ? AxisKind.Band : xAxis.Kind;
 		var chartAnimate = this.Animate ?? this.options.EnableAnimations;
@@ -169,12 +170,20 @@ public partial class Chart<TItem> : IDisposable {
 			throw new InvalidOperationException("Orientation.Horizontal draws bar series only.");
 		}
 
+		if (sideways && rightAxis is not null) {
+			throw new InvalidOperationException("Orientation.Horizontal takes no right YAxis.");
+		}
+
 		if (series.Any(s => s.Kind == SeriesKind.Pie)) {
 			if (series.Count > 1) {
 				throw new InvalidOperationException("A Chart with a PieSeries cannot hold other series.");
 			}
 
 			return DrawPie(items, series[0], chartAnimate, chartDuration);
+		}
+
+		if (rightAxis is null && series.Any(s => s.Axis == AxisSide.Right)) {
+			throw new InvalidOperationException("A series on AxisSide.Right needs a YAxis with Side=\"AxisSide.Right\".");
 		}
 
 		// X: each item's key, its position from 0 to 1, and its label.
@@ -272,7 +281,7 @@ public partial class Chart<TItem> : IDisposable {
 		var placed = Enumerable.Range(0, items.Count).Where(i => !Double.IsNaN(positions[i])).ToList();
 		var stacks = Enumerable.Range(0, series.Count)
 			.Where(s => series[s].Kind != SeriesKind.Line && series[s].StackName is not null)
-			.GroupBy(s => (series[s].Kind, series[s].StackName));
+			.GroupBy(s => (series[s].Kind, series[s].StackName, series[s].Axis));
 
 		foreach (var stack in stacks) {
 			var members = stack.ToList();
@@ -293,20 +302,10 @@ public partial class Chart<TItem> : IDisposable {
 			}
 		}
 
-		// Y: the range covers every value drawn, and zero wherever something is filled or stands on the baseline.
-		var found = highs.Concat(lows).SelectMany(values => values).Where(Double.IsFinite).ToList();
-		var filled = series.Any(s => s.Kind != SeriesKind.Line);
-		var yFormat = yAxis?.Format ?? NumberFormat;
-		var yScale = yAxis?.Scale ?? Scale.Linear;
-
-		if (filled && yScale == Scale.Linear) {
-			found.Add(0);
-		}
-
-		var (map, yValues) = Fit(found, yAxis?.Min, yAxis?.Max, yScale, yAxis?.Nice ?? true, yAxis?.TickCount);
-		var baseline = yScale == Scale.Log ? 0 : Math.Clamp(map(0), 0, 1);
-
-		var yTicks = yValues.Select(value => new Tick(map(value), value.ToString(yFormat, CultureInfo.CurrentCulture))).ToList();
+		// Y: each axis covers every value drawn on it, and zero wherever something is filled or stands on the baseline.
+		var left = FitAxis(yAxis, Enumerable.Range(0, series.Count).Where(s => series[s].Axis == AxisSide.Left), series, lows, highs);
+		var right = FitAxis(rightAxis, Enumerable.Range(0, series.Count).Where(s => series[s].Axis == AxisSide.Right), series, lows, highs);
+		var yTicks = left.Ticks;
 		var grid = new StringBuilder();
 
 		// Grid lines name screen directions; by default they mark the value ticks, whichever way those run.
@@ -325,7 +324,7 @@ public partial class Chart<TItem> : IDisposable {
 		}
 
 		// Shapes: one group per series, in declared order.
-		var slots = series.Where(s => s.Kind == SeriesKind.Bar).Select(s => s.StackName ?? $"\0{series.IndexOf(s)}").Distinct().ToList();
+		var slots = series.Where(s => s.Kind == SeriesKind.Bar).Select(s => Slot(s, series.IndexOf(s))).Distinct().ToList();
 		var shapes = new List<Shape>(series.Count);
 		var order = placed.OrderBy(i => positions[i]).ToList();
 
@@ -341,9 +340,10 @@ public partial class Chart<TItem> : IDisposable {
 				ShowMarkers = current.ShowMarkers,
 			};
 			var bars = new Dictionary<Int32, (Double Start, Double Length)>();
+			var (map, baseline, yFormat) = current.Axis == AxisSide.Right ? (right.Map, right.Baseline, right.Format) : (left.Map, left.Baseline, left.Format);
 
 			if (current.Kind == SeriesKind.Bar) {
-				var slot = slots.IndexOf(current.StackName ?? $"\0{s}");
+				var slot = slots.IndexOf(Slot(current, s));
 				var width = band!.Bandwidth / slots.Count;
 
 				foreach (var i in order) {
@@ -432,6 +432,7 @@ public partial class Chart<TItem> : IDisposable {
 		return new Drawing(
 			xTicks,
 			yTicks,
+			right.Ticks,
 			grid.ToString(),
 			shapes,
 			shapes.Select(shape => new Key(shape.Name, shape.Style)).ToList(),
@@ -488,6 +489,7 @@ public partial class Chart<TItem> : IDisposable {
 		return new Drawing(
 			[],
 			[],
+			[],
 			String.Empty,
 			[shape],
 			shape.Slices.Select(slice => new Key(slice.Name, slice.Style)).ToList(),
@@ -497,6 +499,27 @@ public partial class Chart<TItem> : IDisposable {
 			true,
 			false
 		);
+	}
+
+	private static (Func<Double, Double> Map, Double Baseline, String Format, IReadOnlyList<Tick> Ticks) FitAxis(YAxis? axis, IEnumerable<Int32> members, List<SeriesBase<TItem>> series, Double[][] lows, Double[][] highs) {
+		var on = members.ToList();
+		var found = on.SelectMany(s => highs[s].Concat(lows[s])).Where(Double.IsFinite).ToList();
+		var format = axis?.Format ?? NumberFormat;
+		var scale = axis?.Scale ?? Scale.Linear;
+
+		if (scale == Scale.Linear && on.Any(s => series[s].Kind != SeriesKind.Line)) {
+			found.Add(0);
+		}
+
+		var (map, values) = Fit(found, axis?.Min, axis?.Max, scale, axis?.Nice ?? true, axis?.TickCount);
+		var baseline = scale == Scale.Log ? 0 : Math.Clamp(map(0), 0, 1);
+
+		return (map, baseline, format, values.Select(value => new Tick(map(value), value.ToString(format, CultureInfo.CurrentCulture))).ToList());
+	}
+
+	// Bars share a slot in their category when they share a stack on the same axis.
+	private static String Slot(SeriesBase<TItem> series, Int32 index) {
+		return series.StackName is null ? $"\0{index}" : $"{series.Axis}\0{series.StackName}";
 	}
 
 	private static String Swatch(Int32 index, String? color) {
@@ -551,7 +574,7 @@ public partial class Chart<TItem> : IDisposable {
 		return $"{SvgNumber.Format(position * 100)}%";
 	}
 
-	private sealed record Drawing(IReadOnlyList<Tick> XTicks, IReadOnlyList<Tick> YTicks, String Grid, IReadOnlyList<Shape> Shapes, IReadOnlyList<Key> Keys, Boolean Empty, Boolean Animate, String Duration, Boolean Pie, Boolean Sideways);
+	private sealed record Drawing(IReadOnlyList<Tick> XTicks, IReadOnlyList<Tick> YTicks, IReadOnlyList<Tick> RightTicks, String Grid, IReadOnlyList<Shape> Shapes, IReadOnlyList<Key> Keys, Boolean Empty, Boolean Animate, String Duration, Boolean Pie, Boolean Sideways);
 
 	private sealed record Key(String Name, String Style);
 

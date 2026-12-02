@@ -44,6 +44,13 @@ public abstract class SeriesBase<TItem> : ComponentBase, IDisposable {
 	[Parameter]
 	public TimeSpan? AnimationDuration { get; set; }
 
+	/// <summary>
+	/// The Y axis the series is scaled by. <see cref="AxisSide.Right"/> needs a <see cref="YAxis"/> with that
+	/// <see cref="YAxis.Side"/>. Series stack only with series on the same axis.
+	/// </summary>
+	[Parameter]
+	public AxisSide Axis { get; set; }
+
 	internal abstract SeriesKind Kind { get; }
 
 	internal virtual Curve LineCurve {
