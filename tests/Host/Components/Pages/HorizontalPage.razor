@@ -1,0 +1,11 @@
+@page "/horizontal"
+
+<PageTitle>Horizontal bars</PageTitle>
+
+<Chart Items="this.Sales" Orientation="ChartOrientation.Horizontal" Title="Orders by month" AnimationDuration="TimeSpan.FromSeconds(2)" style="max-width: 40rem">
+	<XAxis Value="s => s.Month" />
+	<YAxis Min="0" Max="100" Nice="false" />
+	<Grid />
+	<BarSeries Value="s => s.Revenue" Name="Revenue" />
+	<Legend />
+</Chart>

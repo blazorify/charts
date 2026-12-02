@@ -100,7 +100,7 @@ public abstract class SeriesBase<TItem> : ComponentBase, IDisposable {
 
 	internal IReadOnlyList<String>? LastMarkers { get; set; }
 
-	internal IReadOnlyDictionary<Int32, (Double Y, Double Height)>? LastBars { get; set; }
+	internal IReadOnlyDictionary<Int32, (Double Start, Double Length)>? LastBars { get; set; }
 
 	internal String? LineFrom { get; set; }
 
@@ -108,7 +108,7 @@ public abstract class SeriesBase<TItem> : ComponentBase, IDisposable {
 
 	internal IReadOnlyList<String>? MarkersFrom { get; set; }
 
-	internal IReadOnlyDictionary<Int32, (Double Y, Double Height)>? BarsFrom { get; set; }
+	internal IReadOnlyDictionary<Int32, (Double Start, Double Length)>? BarsFrom { get; set; }
 
 	internal (Int32 Points, Int32 PathLength)? LastDrawn { get; set; }
 
