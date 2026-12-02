@@ -168,6 +168,52 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// In a horizontal chart each category label sits level with its bar, and the value labels run along the bottom
+	/// from the plot's left edge to its right.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Horizontal_LabelsSitOnTheirBars(string engine) {
+		var page = await this.Open(engine, "/horizontal", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		var plot = await Box(page, ".bc-plot");
+		var march = await Box(page, "rect.bc-bar >> nth=2");
+		var zero = await Box(page, ".bc-x-labels > span >> nth=0");
+		var hundred = await Box(page, ".bc-x-labels > span >> nth=-1");
+
+		Assert.Equal(Middle(march), Middle(await Box(page, ".bc-y-labels > span >> text='Mar'")), 1.5);
+		Assert.Equal(plot.X + (plot.Width * 0.3), march.X + march.Width, 1.5);
+		Assert.Equal(plot.X, zero.X, 1.5);
+		Assert.Equal(plot.X + plot.Width, hundred.X + hundred.Width, 1.5);
+		Assert.True(zero.Y > plot.Y + plot.Height, "The value labels are below the plot.");
+	}
+
+	/// <summary>
+	/// A horizontal chart's bars grow from the left edge on first draw.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Horizontal_FirstDraw_GrowsFromTheLeft(string engine) {
+		var page = await this.Open(engine, "/horizontal", new());
+		var plot = await Box(page, ".bc-plot");
+
+		await page.WaitForTimeoutAsync(400);
+
+		var early = await Box(page, "rect.bc-bar >> nth=3");
+
+		await page.WaitForTimeoutAsync(2200);
+
+		var final = await Box(page, "rect.bc-bar >> nth=3");
+
+		Assert.True(early.Width < final.Width * 0.9, $"Early {early.Width}px, final {final.Width}px.");
+		Assert.Equal(plot.X, early.X, 1.5);
+	}
+
+	/// <summary>
 	/// Markers are round 7px dots although the plot is stretched to any aspect ratio, where a circle would become
 	/// an ellipse. Measured on a screenshot, since engines disagree on the bounding box and the hit area of a
 	/// non-scaling stroke: the width and height of the coloured pixels, with everything else hidden.

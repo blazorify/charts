@@ -18,16 +18,17 @@
 					}
 				</ul>
 			}
-			@if (this.parts.YAxis is not null && !drawing.Pie)
+			@* A horizontal chart puts the categories (XAxis) on the left and the values (YAxis) along the bottom. *@
+			@if (!drawing.Pie && (drawing.Sideways ? this.parts.XAxis is not null : this.parts.YAxis is not null))
 			{
-				@if (this.parts.YAxis.Title is not null)
+				@if ((drawing.Sideways ? (this.parts.XAxis as IXAxis<TItem>)?.Title : this.parts.YAxis!.Title) is { } leftTitle)
 				{
-					<div class="bc-y-title">@this.parts.YAxis.Title</div>
+					<div class="bc-y-title">@leftTitle</div>
 				}
 				<div class="bc-y-labels" aria-hidden="true">
-					@foreach (var tick in drawing.YTicks)
+					@foreach (var tick in drawing.Sideways ? drawing.XTicks : drawing.YTicks)
 					{
-						<span style="top:@Percent(1 - tick.Position)">@tick.Label</span>
+						<span style="top:@Percent(drawing.Sideways ? tick.Position : 1 - tick.Position)">@tick.Label</span>
 					}
 				</div>
 			}
@@ -87,18 +88,19 @@
 						}
 						@if (this.parts.XAxis is not null)
 						{
-							<path class="bc-axis-line" d="M0 100H100" vector-effect="non-scaling-stroke" />
+							<path class="bc-axis-line" d="@(drawing.Sideways ? "M0 0V100" : "M0 100H100")" vector-effect="non-scaling-stroke" />
 						}
 						@if (!drawing.Empty && drawing.Shapes.Count > 0)
 						{
-							@* The series grow from the bottom of the plot on first draw: scale(1, 0 -> 1) about y = 100. *@
-							<g transform="translate(0 100)">
+							@* The series grow from the bottom of the plot on first draw: scale(1, 0 -> 1) about y = 100; in a
+							   horizontal chart from the left edge: scale(0 -> 1, 1) about x = 0. *@
+							<g transform="@(drawing.Sideways ? "translate(0 0)" : "translate(0 100)")">
 								<g>
 									@if (drawing.Animate)
 									{
-										<animateTransform attributeName="transform" type="scale" from="1 0" to="1 1" dur="@drawing.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+										<animateTransform attributeName="transform" type="scale" from="@(drawing.Sideways ? "0 1" : "1 0")" to="1 1" dur="@drawing.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
 									}
-									<g transform="translate(0 -100)">
+									<g transform="@(drawing.Sideways ? "translate(0 0)" : "translate(0 -100)")">
 										@foreach (var shape in drawing.Shapes)
 										{
 											<g @key="shape.Series" class="@(shape.Class is null ? "bc-series" : $"bc-series {shape.Class}")" style="@shape.Style">
@@ -122,14 +124,16 @@
 												}
 												@foreach (var bar in shape.Bars)
 												{
-													var from = shape.Animate && shape.Series.BarsFrom is not null && shape.Series.BarsFrom.TryGetValue(bar.Index, out var previous) ? previous : ((Double Y, Double Height)?)null;
+													var from = shape.Animate && shape.Series.BarsFrom is not null && shape.Series.BarsFrom.TryGetValue(bar.Index, out var previous) ? previous : ((Double Start, Double Length)?)null;
+													var start = SvgNumber.Format(bar.Start);
+													var length = SvgNumber.Format(bar.Length);
 
-													<rect class="bc-bar" x="@bar.X" width="@bar.Width" y="@SvgNumber.Format(bar.Y)" height="@SvgNumber.Format(bar.Height)">
+													<rect class="bc-bar" x="@(drawing.Sideways ? start : bar.Across)" width="@(drawing.Sideways ? length : bar.Thickness)" y="@(drawing.Sideways ? bar.Across : start)" height="@(drawing.Sideways ? bar.Thickness : length)">
 														<title>@bar.Title</title>
 														@if (from is not null)
 														{
-															<animate @key="('y', shape.Version)" attributeName="y" from="@SvgNumber.Format(from.Value.Y)" to="@SvgNumber.Format(bar.Y)" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
-															<animate @key="('h', shape.Version)" attributeName="height" from="@SvgNumber.Format(from.Value.Height)" to="@SvgNumber.Format(bar.Height)" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+															<animate @key="('y', shape.Version)" attributeName="@(drawing.Sideways ? "x" : "y")" from="@SvgNumber.Format(from.Value.Start)" to="@start" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
+															<animate @key="('h', shape.Version)" attributeName="@(drawing.Sideways ? "width" : "height")" from="@SvgNumber.Format(from.Value.Length)" to="@length" dur="@shape.Duration" begin="indefinite" fill="remove" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" data-bc-play />
 														}
 													</rect>
 												}
@@ -167,17 +171,17 @@
 					</div>
 				}
 			</div>
-			@if (this.parts.XAxis is not null && !drawing.Pie)
+			@if (!drawing.Pie && (drawing.Sideways ? this.parts.YAxis is not null : this.parts.XAxis is not null))
 			{
 				<div class="bc-x-labels" aria-hidden="true">
-					@foreach (var tick in drawing.XTicks)
+					@foreach (var tick in drawing.Sideways ? drawing.YTicks : drawing.XTicks)
 					{
 						<span class="@EdgeClass(tick.Position)" style="left:@Percent(tick.Position)">@tick.Label</span>
 					}
 				</div>
-				@if ((this.parts.XAxis as IXAxis<TItem>)?.Title is { } title)
+				@if ((drawing.Sideways ? this.parts.YAxis!.Title : (this.parts.XAxis as IXAxis<TItem>)?.Title) is { } bottomTitle)
 				{
-					<div class="bc-x-title">@title</div>
+					<div class="bc-x-title">@bottomTitle</div>
 				}
 			}
 		</div>

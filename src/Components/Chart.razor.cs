@@ -50,6 +50,14 @@ public partial class Chart<TItem> : IDisposable {
 	public IEnumerable<TItem>? Items { get; set; }
 
 	/// <summary>
+	/// Which way the bars run. Horizontal puts the categories down the left and the values along the bottom; the
+	/// <see cref="XAxis{TItem, TValue}"/> still reads the categories and the <see cref="YAxis"/> still sets the
+	/// values, whichever side they are drawn on. A horizontal chart draws bar series only.
+	/// </summary>
+	[Parameter]
+	public ChartOrientation Orientation { get; set; }
+
+	/// <summary>
 	/// The height of the plot, as any CSS length. Defaults to <c>16rem</c>, or <c>--bc-height</c> where the site
 	/// sets it.
 	/// </summary>
@@ -155,6 +163,11 @@ public partial class Chart<TItem> : IDisposable {
 		var kind = xAxis is null || series.Any(s => s.Kind == SeriesKind.Bar) ? AxisKind.Band : xAxis.Kind;
 		var chartAnimate = this.Animate ?? this.options.EnableAnimations;
 		var chartDuration = this.AnimationDuration ?? this.options.AnimationDuration;
+		var sideways = this.Orientation == ChartOrientation.Horizontal;
+
+		if (sideways && series.Any(s => s.Kind != SeriesKind.Bar)) {
+			throw new InvalidOperationException("Orientation.Horizontal draws bar series only.");
+		}
 
 		if (series.Any(s => s.Kind == SeriesKind.Pie)) {
 			if (series.Count > 1) {
@@ -296,15 +309,18 @@ public partial class Chart<TItem> : IDisposable {
 		var yTicks = yValues.Select(value => new Tick(map(value), value.ToString(yFormat, CultureInfo.CurrentCulture))).ToList();
 		var grid = new StringBuilder();
 
-		if (this.parts.Grid is { Horizontal: true }) {
-			foreach (var tick in yTicks) {
-				grid.Append("M0 ").Append(SvgNumber.Format(Plot(tick.Position))).Append("H100");
+		// Grid lines name screen directions; by default they mark the value ticks, whichever way those run.
+		if (this.parts.Grid is { } lines) {
+			if (lines.HorizontalLines ?? !sideways) {
+				foreach (var y in sideways ? xTicks.Select(tick => tick.Position * 100) : yTicks.Select(tick => Plot(tick.Position))) {
+					grid.Append("M0 ").Append(SvgNumber.Format(y)).Append("H100");
+				}
 			}
-		}
 
-		if (this.parts.Grid is { Vertical: true }) {
-			foreach (var tick in xTicks) {
-				grid.Append('M').Append(SvgNumber.Format(tick.Position * 100)).Append(" 0V100");
+			if (lines.VerticalLines ?? sideways) {
+				foreach (var tick in sideways ? yTicks : xTicks) {
+					grid.Append('M').Append(SvgNumber.Format(tick.Position * 100)).Append(" 0V100");
+				}
 			}
 		}
 
@@ -324,7 +340,7 @@ public partial class Chart<TItem> : IDisposable {
 				Duration = Duration(current.AnimationDuration ?? chartDuration),
 				ShowMarkers = current.ShowMarkers,
 			};
-			var bars = new Dictionary<Int32, (Double Y, Double Height)>();
+			var bars = new Dictionary<Int32, (Double Start, Double Length)>();
 
 			if (current.Kind == SeriesKind.Bar) {
 				var slot = slots.IndexOf(current.StackName ?? $"\0{s}");
@@ -338,16 +354,16 @@ public partial class Chart<TItem> : IDisposable {
 					}
 
 					var low = Double.IsFinite(lows[s][i]) ? map(lows[s][i]) : baseline;
-					var top = Plot(Math.Max(low, high));
-					var height = Math.Abs(high - low) * 100;
+					var start = sideways ? Math.Min(low, high) * 100 : Plot(Math.Max(low, high));
+					var length = Math.Abs(high - low) * 100;
 
-					bars[i] = (top, height);
+					bars[i] = (start, length);
 					shape.Bars.Add(new Bar(
 						i,
 						SvgNumber.Format((band.Start(keys[i]!) + (slot * width)) * 100),
 						SvgNumber.Format(width * 100),
-						top,
-						height,
+						start,
+						length,
 						$"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"
 					));
 				}
@@ -394,7 +410,7 @@ public partial class Chart<TItem> : IDisposable {
 			// A change of shape starts a new version, animated from what was drawn before when the two have the
 			// same structure: SVG can only interpolate paths whose commands match one for one.
 			var markers = shape.Markers.Select(marker => marker.Path).ToList();
-			var signature = $"{shape.Line}|{shape.Area}|{String.Join(';', bars.Select(bar => $"{bar.Key}:{bar.Value.Y}:{bar.Value.Height}"))}";
+			var signature = $"{shape.Line}|{shape.Area}|{String.Join(';', bars.Select(bar => $"{bar.Key}:{bar.Value.Start}:{bar.Value.Length}"))}";
 
 			if (signature != current.LastSignature) {
 				current.LineFrom = Morphable(current.LastLine, shape.Line) ? current.LastLine : null;
@@ -422,7 +438,8 @@ public partial class Chart<TItem> : IDisposable {
 			series.Count > 0 && !highs.Any(values => values.Any(Double.IsFinite)),
 			chartAnimate,
 			Duration(chartDuration),
-			false
+			false,
+			sideways
 		);
 	}
 
@@ -477,7 +494,8 @@ public partial class Chart<TItem> : IDisposable {
 			shape.Slices.Count == 0,
 			chartAnimate,
 			Duration(chartDuration),
-			true
+			true,
+			false
 		);
 	}
 
@@ -533,7 +551,7 @@ public partial class Chart<TItem> : IDisposable {
 		return $"{SvgNumber.Format(position * 100)}%";
 	}
 
-	private sealed record Drawing(IReadOnlyList<Tick> XTicks, IReadOnlyList<Tick> YTicks, String Grid, IReadOnlyList<Shape> Shapes, IReadOnlyList<Key> Keys, Boolean Empty, Boolean Animate, String Duration, Boolean Pie);
+	private sealed record Drawing(IReadOnlyList<Tick> XTicks, IReadOnlyList<Tick> YTicks, String Grid, IReadOnlyList<Shape> Shapes, IReadOnlyList<Key> Keys, Boolean Empty, Boolean Animate, String Duration, Boolean Pie, Boolean Sideways);
 
 	private sealed record Key(String Name, String Style);
 
@@ -543,7 +561,9 @@ public partial class Chart<TItem> : IDisposable {
 
 	private sealed record Marker(String Path, String Title);
 
-	private sealed record Bar(Int32 Index, String X, String Width, Double Y, Double Height, String Title);
+	// Across and Thickness place a bar in its category; Start and Length along the value axis, which runs up the
+	// plot in a vertical chart and across it in a horizontal one.
+	private sealed record Bar(Int32 Index, String Across, String Thickness, Double Start, Double Length, String Title);
 
 	private sealed class Shape {
 		public SeriesBase<TItem> Series { get; init; } = null!;

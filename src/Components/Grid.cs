@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 
 namespace Blazorify.Charts;
@@ -11,16 +12,23 @@ public sealed class Grid : ComponentBase, IDisposable {
 	private ChartParts? Parts { get; set; }
 
 	/// <summary>
-	/// Lines across at each value tick. On by default.
+	/// Lines across the plot. By default they are on in a vertical chart, at the value ticks, and off in a
+	/// horizontal one, where they would mark the categories.
 	/// </summary>
 	[Parameter]
 	public Boolean Horizontal { get; set; } = true;
 
 	/// <summary>
-	/// Lines up at each X tick.
+	/// Lines up the plot. By default they are off in a vertical chart, where they would mark the categories, and on
+	/// in a horizontal one, at the value ticks.
 	/// </summary>
 	[Parameter]
 	public Boolean Vertical { get; set; }
+
+	// Whether each was set, so a default can follow the chart's orientation.
+	internal Boolean? HorizontalLines { get; private set; }
+
+	internal Boolean? VerticalLines { get; private set; }
 
 	/// <inheritdoc />
 	public void Dispose() {
@@ -28,6 +36,14 @@ public sealed class Grid : ComponentBase, IDisposable {
 			this.Parts.Grid = null;
 			this.Parts.Removed();
 		}
+	}
+
+	/// <inheritdoc />
+	public override Task SetParametersAsync(ParameterView parameters) {
+		this.HorizontalLines = parameters.TryGetValue<Boolean>(nameof(this.Horizontal), out var horizontal) ? horizontal : null;
+		this.VerticalLines = parameters.TryGetValue<Boolean>(nameof(this.Vertical), out var vertical) ? vertical : null;
+
+		return base.SetParametersAsync(parameters);
 	}
 
 	/// <inheritdoc />

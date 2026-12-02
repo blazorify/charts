@@ -1,0 +1,126 @@
+@inherits ChartTestContext
+
+@code {
+	private static readonly List<Row> Two = [new("A", 5, 5), new("B", 10, 5)];
+
+	private static (string X, string Width, string Y, string Height) Box(AngleSharp.Dom.IElement bar) {
+		return (bar.GetAttribute("x")!, bar.GetAttribute("width")!, bar.GetAttribute("y")!, bar.GetAttribute("height")!);
+	}
+
+	/// <summary>
+	/// A horizontal chart runs its categories down the left, top to bottom, and each bar from the left to its value.
+	/// </summary>
+	[Fact]
+	public void Horizontal_BarsRunFromTheLeft() {
+		var cut = Render(@<Chart Items="Two" Orientation="ChartOrientation.Horizontal">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" Nice="false" />
+			<BarSeries Value="r => r.A" />
+		</Chart>);
+
+		var bars = cut.FindAll("rect.bc-bar");
+
+		Assert.Equal(("0", "50", "5", "40"), Box(bars[0]));
+		Assert.Equal(("0", "100", "55", "40"), Box(bars[1]));
+	}
+
+	/// <summary>
+	/// XAxis still names the categories and YAxis the values, as Chart.js's indexAxis does: the categories are
+	/// labelled down the left and the values along the bottom.
+	/// </summary>
+	[Fact]
+	public void Horizontal_LabelsCategoriesLeftAndValuesBelow() {
+		var cut = Render(@<Chart Items="Two" Orientation="ChartOrientation.Horizontal">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" Nice="false" TickCount="2" />
+			<BarSeries Value="r => r.A" />
+		</Chart>);
+
+		var left = cut.FindAll(".bc-y-labels > span");
+		var bottom = cut.FindAll(".bc-x-labels > span");
+
+		Assert.Equal(["A", "B"], left.Select(e => e.TextContent));
+		Assert.Equal("top:25%", left[0].GetAttribute("style"));
+		Assert.Equal("0", bottom[0].TextContent);
+		Assert.Equal("10", bottom[^1].TextContent);
+		Assert.Equal("left:100%", bottom[^1].GetAttribute("style"));
+	}
+
+	/// <summary>
+	/// The grid's default lines follow the value axis, so they stand upright in a horizontal chart.
+	/// </summary>
+	[Fact]
+	public void Horizontal_GridDefaultsToLinesAtTheValueTicks() {
+		var cut = Render(@<Chart Items="Two" Orientation="ChartOrientation.Horizontal">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" Nice="false" TickCount="2" />
+			<Grid />
+			<BarSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("M0 0V100M50 0V100M100 0V100", cut.Find("path.bc-grid").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// Stacked bars continue to the right from the end of the bar before them.
+	/// </summary>
+	[Fact]
+	public void Horizontal_StackedBarsContinueToTheRight() {
+		var cut = Render(@<Chart Items="Two" Orientation="ChartOrientation.Horizontal">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="20" Nice="false" />
+			<BarSeries Value="r => r.A" Stack="s" />
+			<BarSeries Value="r => r.B" Stack="s" />
+		</Chart>);
+
+		var bars = cut.FindAll("rect.bc-bar");
+
+		Assert.Equal(("25", "25", "5", "40"), Box(bars[2]));
+	}
+
+	/// <summary>
+	/// The first draw grows the bars from the left edge.
+	/// </summary>
+	[Fact]
+	public void Horizontal_FirstDraw_GrowsFromTheLeft() {
+		var cut = Render(@<Chart Items="Two" Orientation="ChartOrientation.Horizontal">
+			<XAxis Value="r => r.Label" />
+			<BarSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("0 1", cut.Find("animateTransform[data-bc-play]").GetAttribute("from"));
+	}
+
+	/// <summary>
+	/// New values animate each bar's left edge and width.
+	/// </summary>
+	[Fact]
+	public void Horizontal_DataChange_AnimatesWidth() {
+		var cut = Render<Chart<Row>>(@<Chart Items="Two" Orientation="ChartOrientation.Horizontal">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" Nice="false" />
+			<BarSeries Value="r => r.A" />
+		</Chart>);
+
+		cut.Render(p => p.Add(c => c.Items, [new("A", 10), new("B", 10)]));
+
+		var grow = cut.Find("rect.bc-bar > animate[attributeName=width]");
+
+		Assert.Equal("50", grow.GetAttribute("from"));
+		Assert.Equal("100", grow.GetAttribute("to"));
+		Assert.NotNull(cut.Find("rect.bc-bar > animate[attributeName=x]"));
+	}
+
+	/// <summary>
+	/// A horizontal chart draws bars only; a line has no sideways form here.
+	/// </summary>
+	[Fact]
+	public void Horizontal_WithALine_Throws() {
+		var error = Assert.Throws<InvalidOperationException>(() => Render(@<Chart Items="Two" Orientation="ChartOrientation.Horizontal">
+			<XAxis Value="r => r.Label" />
+			<LineSeries Value="r => r.A" />
+		</Chart>));
+
+		Assert.Equal("Orientation.Horizontal draws bar series only.", error.Message);
+	}
+}
