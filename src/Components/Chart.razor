@@ -63,7 +63,7 @@
 									var slice = pie.Slices[s];
 									var from = pie.Animate ? ((IPieSeries<TItem>)pie.Series).SlicesFrom : null;
 
-									<path class="@(pie.Series.Clickable ? "bc-slice bc-clickable" : "bc-slice")" d="@slice.Path" style="@slice.Style" @attributes="this.Clicks(pie.Series, slice.Item)">
+									<path class="@(pie.Series.Clickable ? "bc-slice bc-clickable" : "bc-slice")" d="@slice.Path" style="@slice.Style" @attributes="this.Clicks(pie.Series, slice.Item)" @onkeypress:preventDefault="pie.Series.Clickable">
 										<title>@slice.Title</title>
 										@if (from is not null)
 										{
@@ -133,7 +133,7 @@
 													var start = SvgNumber.Format(bar.Start);
 													var length = SvgNumber.Format(bar.Length);
 
-													<rect class="@(shape.Series.Clickable ? "bc-bar bc-clickable" : "bc-bar")" @attributes="this.Clicks(shape.Series, bar.Item)" x="@(drawing.Sideways ? start : bar.Across)" width="@(drawing.Sideways ? length : bar.Thickness)" y="@(drawing.Sideways ? bar.Across : start)" height="@(drawing.Sideways ? bar.Thickness : length)">
+													<rect class="@(shape.Series.Clickable ? "bc-bar bc-clickable" : "bc-bar")" @attributes="this.Clicks(shape.Series, bar.Item)" @onkeypress:preventDefault="shape.Series.Clickable" x="@(drawing.Sideways ? start : bar.Across)" width="@(drawing.Sideways ? length : bar.Thickness)" y="@(drawing.Sideways ? bar.Across : start)" height="@(drawing.Sideways ? bar.Thickness : length)">
 														<title>@bar.Title</title>
 														@if (from is not null)
 														{
@@ -146,7 +146,7 @@
 												{
 													var marker = shape.Markers[m];
 
-													<path class="@((marker.Size is not null ? "bc-bubble" : shape.ShowMarkers ? "bc-marker" : "bc-hit") + (shape.Series.Clickable ? " bc-clickable" : ""))" @attributes="this.Clicks(shape.Series, marker.Item)" d="@marker.Path" style="@marker.Size" vector-effect="non-scaling-stroke">
+													<path class="@((marker.Size is not null ? "bc-bubble" : shape.ShowMarkers ? "bc-marker" : "bc-hit") + (shape.Series.Clickable ? " bc-clickable" : ""))" @attributes="this.Clicks(shape.Series, marker.Item)" @onkeypress:preventDefault="shape.Series.Clickable" d="@marker.Path" style="@marker.Size" vector-effect="non-scaling-stroke">
 														<title>@marker.Title</title>
 														@if (shape.ShowMarkers && shape.Animate && shape.Series.MarkersFrom is not null)
 														{

@@ -430,6 +430,30 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// Space presses a focused target without scrolling the page, as it does on a button.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task OnClick_SpaceDoesNotScroll(string engine) {
+		var page = await this.Open(engine, "/interactive", new());
+		var bars = page.Locator("rect.bc-bar[tabindex='0']");
+
+		await bars.First.WaitForAsync();
+		await page.AddStyleTagAsync(new() { Content = "body { padding-bottom: 300vh; }" });
+		await bars.Nth(3).FocusAsync();
+
+		var before = await page.EvaluateAsync<double>("() => window.scrollY");
+
+		await page.Keyboard.PressAsync("Space");
+		await Assertions.Expect(page.Locator("#picked")).ToHaveTextAsync("Apr");
+		await page.WaitForTimeoutAsync(300);
+
+		Assert.Equal(before, await page.EvaluateAsync<double>("() => window.scrollY"));
+	}
+
+	/// <summary>
 	/// New data on a Blazor Server circuit morphs the line and grows the bars, rather than jumping to the end.
 	/// </summary>
 	[Theory]
