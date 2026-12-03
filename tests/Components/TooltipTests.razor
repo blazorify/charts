@@ -1,0 +1,131 @@
+@inherits ChartTestContext
+
+@code {
+	private static readonly List<Row> Two = [new("A", 5), new("B", 10)];
+	private static readonly List<Row> WithGap = [new("A", 5), new("B", null), new("C", 10)];
+
+	/// <summary>
+	/// Tooltip renders the developer's markup for each bar, paired with its bar by an ID, so a chart can show a
+	/// formatted amount or a second line where the text tooltip shows one plain line.
+	/// </summary>
+	[Fact]
+	public void BarSeries_Tooltip_RendersTheTemplatePerBar() {
+		var cut = Render(@<Chart Items="WithGap">
+			<XAxis Value="r => r.Label" />
+			<BarSeries Value="r => r.A">
+				<Tooltip Context="row"><strong>@row.Label</strong></Tooltip>
+			</BarSeries>
+		</Chart>);
+
+		var tips = cut.FindAll(".bc-tip");
+		var bars = cut.FindAll("rect.bc-bar");
+
+		Assert.Equal(["A", "C"], tips.Select(tip => tip.QuerySelector("strong")!.TextContent));
+		Assert.Equal(bars.Select(bar => bar.GetAttribute("data-bc-tip")), tips.Select(tip => tip.GetAttribute("data-bc-for")));
+	}
+
+	/// <summary>
+	/// A bar's tooltip is anchored at the middle of its top, where the value is read.
+	/// </summary>
+	[Fact]
+	public void BarSeries_Tooltip_AnchoredAtTheTopOfTheBar() {
+		var cut = Render(@<Chart Items="Two">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" Nice="false" />
+			<BarSeries Value="r => r.A">
+				<Tooltip Context="row">@row.Label</Tooltip>
+			</BarSeries>
+		</Chart>);
+
+		Assert.Equal("left:25%;top:50%", cut.FindAll(".bc-tip")[0].GetAttribute("style"));
+	}
+
+	/// <summary>
+	/// A line's tooltips hang on its points, including the invisible hover dots of a line drawn without markers.
+	/// </summary>
+	[Fact]
+	public void LineSeries_Tooltip_OnEachPoint() {
+		var cut = Render(@<Chart Items="Two">
+			<XAxis Value="r => r.Label" />
+			<LineSeries Value="r => r.A">
+				<Tooltip Context="row">@row.Label</Tooltip>
+			</LineSeries>
+		</Chart>);
+
+		var hits = cut.FindAll("path.bc-hit");
+
+		Assert.Equal(2, cut.FindAll(".bc-tip").Count);
+		Assert.All(hits, hit => Assert.NotNull(hit.GetAttribute("data-bc-tip")));
+	}
+
+	/// <summary>
+	/// A pie slice's tooltip sits at the middle of the wedge, placed in the round chart's own units so it stays on
+	/// the slice whatever the chart's shape.
+	/// </summary>
+	[Fact]
+	public void PieSeries_Tooltip_AtTheMiddleOfTheSlice() {
+		List<Row> quarters = [new("A", 1), new("B", 3)];
+
+		var cut = Render(@<Chart Items="quarters">
+			<PieSeries Value="r => r.A" Label="r => r.Label">
+				<Tooltip Context="row">@row.Label</Tooltip>
+			</PieSeries>
+		</Chart>);
+
+		var slice = cut.FindAll("path.bc-slice")[0];
+		var tip = cut.FindAll(".bc-tip")[0];
+
+		Assert.Equal(slice.GetAttribute("data-bc-tip"), tip.GetAttribute("data-bc-for"));
+		Assert.Equal("--bc-x:0.1768;--bc-y:-0.1768", tip.GetAttribute("style"));
+	}
+
+	/// <summary>
+	/// The chart carries a rule per tooltip that shows it while its target is hovered or focused, which is what
+	/// lets the tooltip work in static HTML with no script.
+	/// </summary>
+	[Fact]
+	public void Tooltip_ShownByARulePerTarget() {
+		var cut = Render(@<Chart Items="Two">
+			<XAxis Value="r => r.Label" />
+			<BarSeries Value="r => r.A">
+				<Tooltip Context="row">@row.Label</Tooltip>
+			</BarSeries>
+		</Chart>);
+
+		var rules = cut.Find("style").TextContent;
+
+		foreach (var id in cut.FindAll("rect.bc-bar").Select(bar => bar.GetAttribute("data-bc-tip"))) {
+			Assert.Contains($".bc-plot:has([data-bc-tip={id}]:hover,[data-bc-tip={id}]:focus-visible) .bc-tip[data-bc-for={id}]", rules);
+		}
+	}
+
+	/// <summary>
+	/// The text title stays on each target as its accessible name, beside the templated tooltip.
+	/// </summary>
+	[Fact]
+	public void Tooltip_KeepsTheTitle() {
+		var cut = Render(@<Chart Items="Two">
+			<XAxis Value="r => r.Label" />
+			<BarSeries Value="r => r.A" Name="Orders">
+				<Tooltip Context="row">@row.Label</Tooltip>
+			</BarSeries>
+		</Chart>);
+
+		Assert.Equal("Orders · A: 5", cut.Find("rect.bc-bar > title").TextContent);
+	}
+
+	/// <summary>
+	/// Without a Tooltip nothing changes: no tooltip boxes, no rules, no IDs.
+	/// </summary>
+	[Fact]
+	public void WithoutTooltip_NothingIsAdded() {
+		var cut = Render(@<Chart Items="Two">
+			<XAxis Value="r => r.Label" />
+			<BarSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Empty(cut.FindAll(".bc-tip"));
+		Assert.Empty(cut.FindAll("style"));
+		Assert.Empty(cut.FindAll("[data-bc-tip]"));
+	}
+}

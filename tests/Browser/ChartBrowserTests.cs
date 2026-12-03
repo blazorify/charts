@@ -454,6 +454,58 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// A templated tooltip shows above the bar under the pointer and only that one, with JavaScript off: CSS alone
+	/// ties each tooltip to its bar.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Tooltip_ShowsForTheHoveredBar(string engine) {
+		var page = await this.Open(engine, "/tooltips", new() { JavaScriptEnabled = false });
+		var tips = page.Locator("#bars .bc-tip");
+
+		await Assertions.Expect(tips.Nth(1)).ToBeHiddenAsync();
+
+		await page.Locator("#bars rect.bc-bar >> nth=1").HoverAsync();
+
+		await Assertions.Expect(tips.Nth(1)).ToBeVisibleAsync();
+		await Assertions.Expect(tips.Nth(0)).ToBeHiddenAsync();
+		await Assertions.Expect(tips.Nth(2)).ToBeHiddenAsync();
+
+		var bar = await Box(page, "#bars rect.bc-bar >> nth=1");
+		var tip = await Box(page, "#bars .bc-tip >> nth=1");
+
+		Assert.Equal(bar.X + (bar.Width / 2), tip.X + (tip.Width / 2), 1.5);
+		Assert.True(tip.Y + tip.Height <= bar.Y, $"The tooltip ends at {tip.Y + tip.Height}px, below the bar's top at {bar.Y}px.");
+	}
+
+	/// <summary>
+	/// A pie slice's templated tooltip shows while the wedge is hovered, anchored on the wedge itself.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Tooltip_ShowsForTheHoveredSlice(string engine) {
+		var page = await this.Open(engine, "/tooltips", new() { JavaScriptEnabled = false });
+		var tips = page.Locator("#pie .bc-tip");
+
+		// The Mobile slice runs from half past to four fifths of the turn: its middle is down and to the left.
+		await page.Locator("#pie path.bc-slice >> nth=1").HoverAsync();
+
+		await Assertions.Expect(tips.Nth(1)).ToBeVisibleAsync();
+		await Assertions.Expect(tips.Nth(0)).ToBeHiddenAsync();
+
+		var anchor = await page.EvalOnSelectorAsync<double[]>("#pie .bc-tip >> nth=1", """
+			tip => { const box = tip.getBoundingClientRect(); return [box.left + box.width / 2, box.bottom + 8]; }
+			""");
+		var under = await page.EvaluateAsync<string>("([x, y]) => document.elementsFromPoint(x, y).find(e => e.matches('path.bc-slice'))?.getAttribute('data-bc-tip')", anchor);
+
+		Assert.Equal(await page.GetAttributeAsync("#pie path.bc-slice >> nth=1", "data-bc-tip"), under);
+	}
+
+	/// <summary>
 	/// New data on a Blazor Server circuit morphs the line and grows the bars, rather than jumping to the end.
 	/// </summary>
 	[Theory]

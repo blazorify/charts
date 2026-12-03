@@ -61,6 +61,18 @@ public abstract class SeriesBase<TItem> : ComponentBase, IDisposable {
 	[Parameter]
 	public EventCallback<TItem> OnClick { get; set; }
 
+	/// <summary>
+	/// Your own markup for an item's tooltip, shown over the chart while its bar, point, bubble or slice is hovered
+	/// or focused. Without it the tooltip is a line of plain text.
+	/// </summary>
+	/// <remarks>
+	/// Shown by CSS alone, so it works in statically rendered HTML with no script. The plain text stays as each
+	/// target's accessible name. Every tooltip is rendered with the chart and hidden until shown, so a line of
+	/// hundreds of points renders hundreds of them.
+	/// </remarks>
+	[Parameter]
+	public RenderFragment<TItem>? Tooltip { get; set; }
+
 	internal abstract SeriesKind Kind { get; }
 
 	internal Boolean Clickable {

@@ -219,6 +219,31 @@
 	pointer-events: stroke;
 }
 
+/* Templated tooltips sit over the plot, above their anchor, and stay out of the pointer's way. */
+.bc-tips {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.bc-tip {
+	position: absolute;
+	z-index: 1;
+	transform: translate(-50%, calc(-100% - 0.5rem));
+	visibility: hidden;
+	padding: 0.25rem 0.5rem;
+	border-radius: 0.25rem;
+	background: var(--bc-tooltip-background, #fff);
+	color: var(--bc-tooltip-color, inherit);
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+	white-space: nowrap;
+}
+
+.bc-radial .bc-tip {
+	left: calc(50% + var(--bc-x, 0) * min(100cqw, 100cqh));
+	top: calc(50% + var(--bc-y, 0) * min(100cqw, 100cqh));
+}
+
 .bc-clickable {
 	cursor: pointer;
 }

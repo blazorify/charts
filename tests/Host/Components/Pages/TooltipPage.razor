@@ -1,0 +1,17 @@
+@page "/tooltips"
+
+<PageTitle>Tooltips</PageTitle>
+
+<Chart Items="this.Sales" id="bars" Animate="false" style="max-width: 30rem">
+	<XAxis Value="s => s.Month" />
+	<YAxis Min="0" Max="100" />
+	<BarSeries Value="s => s.Revenue" Name="Revenue">
+		<Tooltip Context="sale"><strong>@sale.Month</strong> @sale.Revenue.ToString("C0")</Tooltip>
+	</BarSeries>
+</Chart>
+
+<Chart Items="this.Shares" id="pie" Animate="false" style="max-width: 30rem">
+	<PieSeries Value="s => s.Visits" Label="s => s.Device">
+		<Tooltip Context="share"><em>@share.Device</em></Tooltip>
+	</PieSeries>
+</Chart>

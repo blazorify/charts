@@ -389,6 +389,9 @@ public partial class Chart<TItem> : IDisposable {
 					var start = sideways ? Math.Min(low, high) * 100 : Plot(Math.Max(low, high));
 					var length = Math.Abs(high - low) * 100;
 
+					var across = (band.Start(keys[i]!) + ((slot + 0.5) * width)) * 100;
+					var tip = sideways ? Tip(shape, s, i, items[i], $"left:{SvgNumber.Format(start + length)}%;top:{SvgNumber.Format(across)}%") : Tip(shape, s, i, items[i], $"left:{SvgNumber.Format(across)}%;top:{SvgNumber.Format(start)}%");
+
 					bars[i] = (start, length);
 					shape.Bars.Add(new Bar(
 						i,
@@ -399,7 +402,8 @@ public partial class Chart<TItem> : IDisposable {
 						length,
 						current.Floats
 							? $"{shape.Name} · {labels[i]}: {lows[s][i].ToString(yFormat, CultureInfo.CurrentCulture)} – {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"
-							: $"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"
+							: $"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}",
+						tip
 					));
 				}
 			} else if (current is IBubbleSeries<TItem> bubble) {
@@ -413,7 +417,8 @@ public partial class Chart<TItem> : IDisposable {
 							items[i],
 							$"M{SvgNumber.Format(positions[i] * 100)} {SvgNumber.Format(y)}h0",
 							$"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)} (Size {size.ToString(NumberFormat, CultureInfo.CurrentCulture)})",
-							$"stroke-width:{SvgNumber.Format(2 * bubble.Radius * Math.Sqrt(size / largest))}px"
+							$"stroke-width:{SvgNumber.Format(2 * bubble.Radius * Math.Sqrt(size / largest))}px",
+							Tip(shape, s, i, items[i], $"left:{SvgNumber.Format(positions[i] * 100)}%;top:{SvgNumber.Format(y)}%")
 						));
 					}
 				}
@@ -422,7 +427,12 @@ public partial class Chart<TItem> : IDisposable {
 					var y = Plot(map(raw[s][i]));
 
 					if (Double.IsFinite(y)) {
-						shape.Markers.Add(new Marker(items[i], $"M{SvgNumber.Format(positions[i] * 100)} {SvgNumber.Format(y)}h0", $"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"));
+						shape.Markers.Add(new Marker(
+							items[i],
+							$"M{SvgNumber.Format(positions[i] * 100)} {SvgNumber.Format(y)}h0",
+							$"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}",
+							TipID: Tip(shape, s, i, items[i], $"left:{SvgNumber.Format(positions[i] * 100)}%;top:{SvgNumber.Format(y)}%")
+						));
 					}
 				}
 			} else {
@@ -460,7 +470,12 @@ public partial class Chart<TItem> : IDisposable {
 							continue;
 						}
 
-						shape.Markers.Add(new Marker(items[i], $"M{SvgNumber.Format(point.X)} {SvgNumber.Format(point.Y)}h0", $"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"));
+						shape.Markers.Add(new Marker(
+							items[i],
+							$"M{SvgNumber.Format(point.X)} {SvgNumber.Format(point.Y)}h0",
+							$"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}",
+							TipID: Tip(shape, s, i, items[i], $"left:{SvgNumber.Format(point.X)}%;top:{SvgNumber.Format(point.Y)}%")
+						));
 					}
 				}
 			}
@@ -516,7 +531,8 @@ public partial class Chart<TItem> : IDisposable {
 						PathBuilder.Slice(0, 0, reach * RadarRadius, 0, i * 360d / items.Count, (i + 1) * 360d / items.Count),
 						name,
 						Swatch(i, null),
-						$"{name}: {values[i].ToString(format, CultureInfo.CurrentCulture)}"
+						$"{name}: {values[i].ToString(format, CultureInfo.CurrentCulture)}",
+						Tip(shape, 0, i, items[i], Radial((i + 0.5) * 360d / items.Count, reach * RadarRadius / 2))
 					));
 				}
 
@@ -536,7 +552,8 @@ public partial class Chart<TItem> : IDisposable {
 				PathBuilder.Slice(0, 0, 50, 50 * pie.Hole, start, end),
 				name,
 				Swatch(i, null),
-				$"{name}: {values[i].ToString(NumberFormat, CultureInfo.CurrentCulture)} ({share})"
+				$"{name}: {values[i].ToString(NumberFormat, CultureInfo.CurrentCulture)} ({share})",
+				Tip(shape, 0, i, items[i], Radial((start + end) / 2, 25 + (25 * pie.Hole)))
 			));
 			start = end;
 		}
@@ -647,10 +664,16 @@ public partial class Chart<TItem> : IDisposable {
 					continue;
 				}
 
-				var point = At(k, Math.Clamp(map(values[s][k]), 0, 1));
+				var reach = Math.Clamp(map(values[s][k]), 0, 1);
+				var point = At(k, reach);
 
 				points.Add(point);
-				shape.Markers.Add(new Marker(items[k], $"M{point}h0", $"{shape.Name} · {labels[k]}: {values[s][k].ToString(format, CultureInfo.CurrentCulture)}"));
+				shape.Markers.Add(new Marker(
+					items[k],
+					$"M{point}h0",
+					$"{shape.Name} · {labels[k]}: {values[s][k].ToString(format, CultureInfo.CurrentCulture)}",
+					TipID: Tip(shape, s, k, items[k], Radial(k * 360d / count, reach * RadarRadius))
+				));
 			}
 
 			if (points.Count > 0) {
@@ -773,6 +796,40 @@ public partial class Chart<TItem> : IDisposable {
 		};
 	}
 
+	// Records where an item's templated tooltip goes, if its series has one, and returns the ID that pairs the
+	// tooltip with its target. The ID is a CSS identifier, so the rules that show it need no quotes.
+	private static String? Tip(Shape shape, Int32 series, Int32 index, TItem item, String style) {
+		if (shape.Series.Tooltip is null) {
+			return null;
+		}
+
+		var id = $"bc-tip-{series}-{index}";
+
+		shape.Tips.Add(new TipAnchor(id, item, style));
+
+		return id;
+	}
+
+	// A point in a round chart's -50..50 space, as a fraction of the plot's shorter side, from its angle clockwise
+	// from twelve o'clock and its distance from the centre.
+	private static String Radial(Double degrees, Double distance) {
+		var angle = degrees * Math.PI / 180;
+
+		return $"--bc-x:{SvgNumber.Format(Math.Sin(angle) * distance / 100)};--bc-y:{SvgNumber.Format(-Math.Cos(angle) * distance / 100)}";
+	}
+
+	// One rule per tooltip shows it while its target is hovered or focused. :has() ties the two together inside the
+	// plot, so no script is needed and several charts on a page do not show each other's.
+	private static String TipRules(IEnumerable<Shape> shapes) {
+		var rules = new StringBuilder();
+
+		foreach (var tip in shapes.SelectMany(shape => shape.Tips)) {
+			rules.Append($".bc-plot:has([data-bc-tip={tip.ID}]:hover,[data-bc-tip={tip.ID}]:focus-visible) .bc-tip[data-bc-for={tip.ID}]{{visibility:visible}}");
+		}
+
+		return rules.ToString();
+	}
+
 	private static String Percent(Double position) {
 		return $"{SvgNumber.Format(position * 100)}%";
 	}
@@ -781,16 +838,19 @@ public partial class Chart<TItem> : IDisposable {
 
 	private sealed record Key(String Name, String Style);
 
-	private sealed record Slice(TItem Item, String Path, String Name, String Style, String Title);
+	private sealed record Slice(TItem Item, String Path, String Name, String Style, String Title, String? TipID);
 
 	private sealed record Tick(Double Position, String Label);
 
 	// A bubble's Size is its stroke width: a zero-length round-capped stroke is a circle that stays round.
-	private sealed record Marker(TItem Item, String Path, String Title, String? Size = null);
+	private sealed record Marker(TItem Item, String Path, String Title, String? Size = null, String? TipID = null);
 
 	// Across and Thickness place a bar in its category; Start and Length along the value axis, which runs up the
 	// plot in a vertical chart and across it in a horizontal one.
-	private sealed record Bar(Int32 Index, TItem Item, String Across, String Thickness, Double Start, Double Length, String Title);
+	private sealed record Bar(Int32 Index, TItem Item, String Across, String Thickness, Double Start, Double Length, String Title, String? TipID);
+
+	// Where a templated tooltip is shown, and the ID its target carries.
+	private sealed record TipAnchor(String ID, TItem Item, String Style);
 
 	private sealed class Shape {
 		public SeriesBase<TItem> Series { get; init; } = null!;
@@ -818,5 +878,7 @@ public partial class Chart<TItem> : IDisposable {
 		public List<Bar> Bars { get; } = [];
 
 		public List<Slice> Slices { get; } = [];
+
+		public List<TipAnchor> Tips { get; } = [];
 	}
 }
