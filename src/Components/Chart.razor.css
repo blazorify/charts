@@ -219,6 +219,10 @@
 	pointer-events: stroke;
 }
 
+.bc-clickable {
+	cursor: pointer;
+}
+
 .bc-slice {
 	fill: var(--bc-color);
 	stroke: var(--bc-slice-border, #fff);

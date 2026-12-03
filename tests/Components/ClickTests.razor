@@ -1,0 +1,215 @@
+@using Microsoft.AspNetCore.Components.Web
+@inherits ChartTestContext
+
+@code {
+	private static readonly List<Row> Three = [new("A", 1), new("B", null), new("C", 3)];
+
+	private object? clicked;
+
+	public ClickTests() {
+		this.SetRendererInfo(new RendererInfo("Server", true));
+	}
+
+	private void Clicked(object item) {
+		this.clicked = item;
+	}
+
+	/// <summary>
+	/// Clicking a bar hands back the item it was drawn from, as Chart.js's onClick does: the usual way to drill down
+	/// from a month's bar to that month.
+	/// </summary>
+	[Fact]
+	public void BarSeries_Click_HandsBackTheItem() {
+		var cut = Render(@<Chart Items="Three">
+			<XAxis Value="r => r.Label" />
+			<BarSeries Value="r => r.A" OnClick="(Row r) => this.Clicked(r)" />
+		</Chart>);
+
+		cut.FindAll("rect.bc-bar")[1].Click();
+
+		Assert.Equal(Three[2], this.clicked);
+	}
+
+	/// <summary>
+	/// A line raises it from its points, and a missing value leaves no point to click, so the items still line up.
+	/// </summary>
+	[Fact]
+	public void LineSeries_ClickOnAPoint_HandsBackTheItem() {
+		var cut = Render(@<Chart Items="Three">
+			<XAxis Value="r => r.Label" />
+			<LineSeries Value="r => r.A" OnClick="(Row r) => this.Clicked(r)" />
+		</Chart>);
+
+		cut.FindAll("path.bc-hit")[1].Click();
+
+		Assert.Equal(Three[2], this.clicked);
+	}
+
+	/// <summary>
+	/// Bubbles are drawn largest first, so the one clicked must still hand back its own item, not the item at its
+	/// drawing position.
+	/// </summary>
+	[Fact]
+	public void BubbleSeries_Click_HandsBackTheItem() {
+		List<Blob> blobs = [new(1, 1, 1), new(2, 2, 9)];
+
+		var cut = Render(@<Chart Items="blobs">
+			<XAxis Value="b => b.X" />
+			<BubbleSeries Value="b => b.Y" Size="b => b.Size" OnClick="(Blob b) => this.Clicked(b)" />
+		</Chart>);
+
+		cut.FindAll("path.bc-bubble")[0].Click();
+
+		Assert.Equal(blobs[1], this.clicked);
+	}
+
+	/// <summary>
+	/// A scatter dot hands back its item.
+	/// </summary>
+	[Fact]
+	public void ScatterSeries_Click_HandsBackTheItem() {
+		var cut = Render(@<Chart Items="Three">
+			<XAxis Value="r => r.Label" />
+			<ScatterSeries Value="r => r.A" OnClick="(Row r) => this.Clicked(r)" />
+		</Chart>);
+
+		cut.FindAll("path.bc-marker")[1].Click();
+
+		Assert.Equal(Three[2], this.clicked);
+	}
+
+	/// <summary>
+	/// A pie slice hands back its item; an item without a slice is skipped, not shifted onto the next slice.
+	/// </summary>
+	[Fact]
+	public void PieSeries_Click_HandsBackTheItem() {
+		var cut = Render(@<Chart Items="Three">
+			<PieSeries Value="r => r.A" Label="r => r.Label" OnClick="(Row r) => this.Clicked(r)" />
+		</Chart>);
+
+		cut.FindAll("path.bc-slice")[1].Click();
+
+		Assert.Equal(Three[2], this.clicked);
+	}
+
+	/// <summary>
+	/// A polar area slice hands back its item.
+	/// </summary>
+	[Fact]
+	public void PolarAreaSeries_Click_HandsBackTheItem() {
+		var cut = Render(@<Chart Items="Three">
+			<PolarAreaSeries Value="r => r.A" Label="r => r.Label" OnClick="(Row r) => this.Clicked(r)" />
+		</Chart>);
+
+		cut.FindAll("path.bc-slice")[1].Click();
+
+		Assert.Equal(Three[2], this.clicked);
+	}
+
+	/// <summary>
+	/// A radar point hands back its item.
+	/// </summary>
+	[Fact]
+	public void RadarSeries_Click_HandsBackTheItem() {
+		List<Row> rows = [new("A", 1), new("B", null), new("C", 3), new("D", 2)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<RadarSeries Value="r => r.A" OnClick="(Row r) => this.Clicked(r)" />
+		</Chart>);
+
+		cut.FindAll("path.bc-marker")[1].Click();
+
+		Assert.Equal(rows[2], this.clicked);
+	}
+
+	/// <summary>
+	/// With OnClick, each target is a focusable button with a pointer cursor, so it can be reached and pressed from
+	/// the keyboard.
+	/// </summary>
+	[Fact]
+	public void OnClick_MakesEachTargetAButton() {
+		var cut = Render(@<Chart Items="Three">
+			<XAxis Value="r => r.Label" />
+			<BarSeries Value="r => r.A" OnClick="(Row r) => this.Clicked(r)" />
+		</Chart>);
+
+		var bar = cut.Find("rect.bc-bar");
+
+		Assert.Equal("0", bar.GetAttribute("tabindex"));
+		Assert.Equal("button", bar.GetAttribute("role"));
+		Assert.Contains("bc-clickable", bar.ClassList);
+	}
+
+	/// <summary>
+	/// Without OnClick nothing becomes a tab stop, and no element carries an event handler.
+	/// </summary>
+	[Fact]
+	public void WithoutOnClick_NothingIsATabStop() {
+		var cut = Render(@<Chart Items="Three">
+			<XAxis Value="r => r.Label" />
+			<BarSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Empty(cut.FindAll("[tabindex]"));
+		Assert.Empty(cut.FindAll("[role=button]"));
+		Assert.DoesNotContain("blazor:on", cut.Markup);
+	}
+
+	/// <summary>
+	/// Statically rendered HTML cannot raise the event, so it must not offer buttons that do nothing.
+	/// </summary>
+	[Fact]
+	public void StaticRender_OffersNoButtons() {
+		this.SetRendererInfo(new RendererInfo("Static", false));
+
+		var cut = Render(@<Chart Items="Three">
+			<XAxis Value="r => r.Label" />
+			<BarSeries Value="r => r.A" OnClick="(Row r) => this.Clicked(r)" />
+		</Chart>);
+
+		Assert.Empty(cut.FindAll("[tabindex]"));
+		Assert.Empty(cut.FindAll("[role=button]"));
+		Assert.DoesNotContain("blazor:on", cut.Markup);
+	}
+
+	/// <summary>
+	/// Enter and Space press a focused target as they press a button; other keys do not.
+	/// </summary>
+	[Theory]
+	[InlineData("Enter", true)]
+	[InlineData(" ", true)]
+	[InlineData("a", false)]
+	public void Key_PressesTheTarget(string key, bool raises) {
+		var cut = Render(@<Chart Items="Three">
+			<XAxis Value="r => r.Label" />
+			<BarSeries Value="r => r.A" OnClick="(Row r) => this.Clicked(r)" />
+		</Chart>);
+
+		var bar = cut.Find("rect.bc-bar");
+
+		if (key == " ") {
+			bar.KeyUp(new KeyboardEventArgs { Key = key });
+		} else {
+			bar.KeyDown(new KeyboardEventArgs { Key = key });
+		}
+
+		Assert.Equal(raises ? Three[0] : null, this.clicked);
+	}
+
+	/// <summary>
+	/// Every point of a dense line is its own tab stop: a 300-point line with OnClick is 300 presses of Tab to walk
+	/// past. Accepted as the cost of a keyboard-reachable point; the OnClick docs say so.
+	/// </summary>
+	[Fact]
+	public void DenseLine_EveryPointIsATabStop() {
+		var points = Enumerable.Range(0, 300).Select(x => new Point(x, x % 7)).ToList();
+
+		var cut = Render(@<Chart Items="points">
+			<XAxis Value="p => p.X" />
+			<LineSeries Value="p => p.Y" OnClick="(Point p) => this.Clicked(p)" />
+		</Chart>);
+
+		Assert.Equal(300, cut.FindAll("[tabindex='0']").Count);
+	}
+}

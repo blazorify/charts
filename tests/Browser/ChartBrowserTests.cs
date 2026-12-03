@@ -401,6 +401,35 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// On a Blazor Server circuit a bar with OnClick is a button: a pointer cursor, raised by a click, by Enter and by
+	/// Space, which only a real browser's focus and key handling can show.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task OnClick_RaisedByClickEnterAndSpace(string engine) {
+		var page = await this.Open(engine, "/interactive", new());
+		var bars = page.Locator("rect.bc-bar[tabindex='0']");
+
+		// The prerendered chart has no buttons; they arrive with the circuit.
+		await bars.First.WaitForAsync();
+
+		Assert.Equal("pointer", await bars.First.EvaluateAsync<string>("e => getComputedStyle(e).cursor"));
+
+		await bars.Nth(1).ClickAsync();
+		await Assertions.Expect(page.Locator("#picked")).ToHaveTextAsync("Feb");
+
+		await bars.Nth(2).FocusAsync();
+		await page.Keyboard.PressAsync("Enter");
+		await Assertions.Expect(page.Locator("#picked")).ToHaveTextAsync("Mar");
+
+		await bars.Nth(3).FocusAsync();
+		await page.Keyboard.PressAsync("Space");
+		await Assertions.Expect(page.Locator("#picked")).ToHaveTextAsync("Apr");
+	}
+
+	/// <summary>
 	/// New data on a Blazor Server circuit morphs the line and grows the bars, rather than jumping to the end.
 	/// </summary>
 	[Theory]

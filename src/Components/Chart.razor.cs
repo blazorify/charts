@@ -10,6 +10,7 @@ using Blazorify.Charts.Core.Geometry;
 using Blazorify.Charts.Core.Scales;
 using Blazorify.Charts.Options;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Options;
 
 namespace Blazorify.Charts;
@@ -27,6 +28,7 @@ namespace Blazorify.Charts;
 public partial class Chart<TItem> : IDisposable {
 	private const String NumberFormat = "#,##0.##";
 	private const Int32 MaxHoverPoints = 500;
+	private static readonly IReadOnlyDictionary<String, Object> NoClicks = new Dictionary<String, Object>();
 	private const Double RadarRadius = 38;
 	private const Double RadarLabelReach = 0.45;
 
@@ -390,6 +392,7 @@ public partial class Chart<TItem> : IDisposable {
 					bars[i] = (start, length);
 					shape.Bars.Add(new Bar(
 						i,
+						items[i],
 						SvgNumber.Format((band.Start(keys[i]!) + (slot * width)) * 100),
 						SvgNumber.Format(width * 100),
 						start,
@@ -407,6 +410,7 @@ public partial class Chart<TItem> : IDisposable {
 
 					if (Double.IsFinite(y)) {
 						shape.Markers.Add(new Marker(
+							items[i],
 							$"M{SvgNumber.Format(positions[i] * 100)} {SvgNumber.Format(y)}h0",
 							$"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)} (Size {size.ToString(NumberFormat, CultureInfo.CurrentCulture)})",
 							$"stroke-width:{SvgNumber.Format(2 * bubble.Radius * Math.Sqrt(size / largest))}px"
@@ -418,7 +422,7 @@ public partial class Chart<TItem> : IDisposable {
 					var y = Plot(map(raw[s][i]));
 
 					if (Double.IsFinite(y)) {
-						shape.Markers.Add(new Marker($"M{SvgNumber.Format(positions[i] * 100)} {SvgNumber.Format(y)}h0", $"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"));
+						shape.Markers.Add(new Marker(items[i], $"M{SvgNumber.Format(positions[i] * 100)} {SvgNumber.Format(y)}h0", $"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"));
 					}
 				}
 			} else {
@@ -456,7 +460,7 @@ public partial class Chart<TItem> : IDisposable {
 							continue;
 						}
 
-						shape.Markers.Add(new Marker($"M{SvgNumber.Format(point.X)} {SvgNumber.Format(point.Y)}h0", $"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"));
+						shape.Markers.Add(new Marker(items[i], $"M{SvgNumber.Format(point.X)} {SvgNumber.Format(point.Y)}h0", $"{shape.Name} · {labels[i]}: {raw[s][i].ToString(yFormat, CultureInfo.CurrentCulture)}"));
 					}
 				}
 			}
@@ -508,6 +512,7 @@ public partial class Chart<TItem> : IDisposable {
 
 				if (reach > 0) {
 					shape.Slices.Add(new Slice(
+						items[i],
 						PathBuilder.Slice(0, 0, reach * RadarRadius, 0, i * 360d / items.Count, (i + 1) * 360d / items.Count),
 						name,
 						Swatch(i, null),
@@ -527,6 +532,7 @@ public partial class Chart<TItem> : IDisposable {
 			var share = (values[i] / total).ToString("0%", CultureInfo.CurrentCulture);
 
 			shape.Slices.Add(new Slice(
+				items[i],
 				PathBuilder.Slice(0, 0, 50, 50 * pie.Hole, start, end),
 				name,
 				Swatch(i, null),
@@ -644,7 +650,7 @@ public partial class Chart<TItem> : IDisposable {
 				var point = At(k, Math.Clamp(map(values[s][k]), 0, 1));
 
 				points.Add(point);
-				shape.Markers.Add(new Marker($"M{point}h0", $"{shape.Name} · {labels[k]}: {values[s][k].ToString(format, CultureInfo.CurrentCulture)}"));
+				shape.Markers.Add(new Marker(items[k], $"M{point}h0", $"{shape.Name} · {labels[k]}: {values[s][k].ToString(format, CultureInfo.CurrentCulture)}"));
 			}
 
 			if (points.Count > 0) {
@@ -745,6 +751,28 @@ public partial class Chart<TItem> : IDisposable {
 		return null;
 	}
 
+	// A clickable target behaves as a button: focusable, pressed by a click, by Enter as it goes down and by Space as
+	// it comes up. Anything else gets no handlers at all, so a chart nobody clicks costs the circuit nothing.
+	private IReadOnlyDictionary<String, Object> Clicks(SeriesBase<TItem> series, TItem item) {
+		if (!series.Clickable) {
+			return NoClicks;
+		}
+
+		return new Dictionary<String, Object> {
+			["tabindex"] = "0",
+			["role"] = "button",
+			["onclick"] = EventCallback.Factory.Create<MouseEventArgs>(this, () => {
+				return series.OnClick.InvokeAsync(item);
+			}),
+			["onkeydown"] = EventCallback.Factory.Create<KeyboardEventArgs>(this, args => {
+				return args.Key == "Enter" ? series.OnClick.InvokeAsync(item) : Task.CompletedTask;
+			}),
+			["onkeyup"] = EventCallback.Factory.Create<KeyboardEventArgs>(this, args => {
+				return args.Key == " " ? series.OnClick.InvokeAsync(item) : Task.CompletedTask;
+			}),
+		};
+	}
+
 	private static String Percent(Double position) {
 		return $"{SvgNumber.Format(position * 100)}%";
 	}
@@ -753,16 +781,16 @@ public partial class Chart<TItem> : IDisposable {
 
 	private sealed record Key(String Name, String Style);
 
-	private sealed record Slice(String Path, String Name, String Style, String Title);
+	private sealed record Slice(TItem Item, String Path, String Name, String Style, String Title);
 
 	private sealed record Tick(Double Position, String Label);
 
 	// A bubble's Size is its stroke width: a zero-length round-capped stroke is a circle that stays round.
-	private sealed record Marker(String Path, String Title, String? Size = null);
+	private sealed record Marker(TItem Item, String Path, String Title, String? Size = null);
 
 	// Across and Thickness place a bar in its category; Start and Length along the value axis, which runs up the
 	// plot in a vertical chart and across it in a horizontal one.
-	private sealed record Bar(Int32 Index, String Across, String Thickness, Double Start, Double Length, String Title);
+	private sealed record Bar(Int32 Index, TItem Item, String Across, String Thickness, Double Start, Double Length, String Title);
 
 	private sealed class Shape {
 		public SeriesBase<TItem> Series { get; init; } = null!;

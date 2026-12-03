@@ -51,7 +51,23 @@ public abstract class SeriesBase<TItem> : ComponentBase, IDisposable {
 	[Parameter]
 	public AxisSide Axis { get; set; }
 
+	/// <summary>
+	/// Raised with the item behind the bar, point, bubble or slice that was clicked, or pressed with Enter or Space.
+	/// </summary>
+	/// <remarks>
+	/// Interactive render modes only: statically rendered HTML stays inert. With a handler, every target is a tab
+	/// stop, so a line of hundreds of points is hundreds of presses of Tab to walk past.
+	/// </remarks>
+	[Parameter]
+	public EventCallback<TItem> OnClick { get; set; }
+
 	internal abstract SeriesKind Kind { get; }
+
+	internal Boolean Clickable {
+		get {
+			return this.OnClick.HasDelegate && this.RendererInfo.IsInteractive;
+		}
+	}
 
 	internal virtual Curve LineCurve {
 		get {
