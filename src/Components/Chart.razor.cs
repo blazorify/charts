@@ -27,6 +27,8 @@ namespace Blazorify.Charts;
 public partial class Chart<TItem> : IDisposable {
 	private const String NumberFormat = "#,##0.##";
 	private const Int32 MaxHoverPoints = 500;
+	private const Double RadarRadius = 38;
+	private const Double RadarLabelReach = 0.45;
 
 	private static readonly String[] Palette = ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7"];
 
@@ -180,6 +182,14 @@ public partial class Chart<TItem> : IDisposable {
 			}
 
 			return DrawPie(items, series[0], chartAnimate, chartDuration);
+		}
+
+		if (series.Any(s => s.Kind == SeriesKind.Radar)) {
+			if (series.Any(s => s.Kind != SeriesKind.Radar)) {
+				throw new InvalidOperationException("A Chart with a RadarSeries holds only RadarSeries.");
+			}
+
+			return this.DrawRadar(items, xAxis, yAxis, series, chartAnimate, chartDuration);
 		}
 
 		if (rightAxis is null && series.Any(s => s.Axis == AxisSide.Right)) {
@@ -432,25 +442,7 @@ public partial class Chart<TItem> : IDisposable {
 				}
 			}
 
-			// A change of shape starts a new version, animated from what was drawn before when the two have the
-			// same structure: SVG can only interpolate paths whose commands match one for one.
-			var markers = shape.Markers.Select(marker => marker.Path).ToList();
-			var signature = $"{shape.Line}|{shape.Area}|{String.Join(';', bars.Select(bar => $"{bar.Key}:{bar.Value.Start}:{bar.Value.Length}"))}|{String.Join(';', markers)}";
-
-			if (signature != current.LastSignature) {
-				current.LineFrom = Morphable(current.LastLine, shape.Line) ? current.LastLine : null;
-				current.AreaFrom = Morphable(current.LastArea, shape.Area) ? current.LastArea : null;
-				current.MarkersFrom = current.LastMarkers is not null && current.LastMarkers.Count == markers.Count ? current.LastMarkers : null;
-				current.BarsFrom = current.LastBars;
-				current.LastSignature = signature;
-				current.LastLine = shape.Line;
-				current.LastArea = shape.Area;
-				current.LastMarkers = markers;
-				current.LastBars = bars;
-				current.Version++;
-			}
-
-			shape.Version = current.Version;
+			Track(current, shape, bars);
 			shapes.Add(shape);
 		}
 
@@ -465,7 +457,8 @@ public partial class Chart<TItem> : IDisposable {
 			chartAnimate,
 			Duration(chartDuration),
 			false,
-			sideways
+			sideways,
+			false
 		);
 	}
 
@@ -522,8 +515,114 @@ public partial class Chart<TItem> : IDisposable {
 			chartAnimate,
 			Duration(chartDuration),
 			true,
+			false,
 			false
 		);
+	}
+
+	private static void Track(SeriesBase<TItem> current, Shape shape, IReadOnlyDictionary<Int32, (Double Start, Double Length)> bars) {
+		// A change of shape starts a new version, animated from what was drawn before when the two have the
+		// same structure: SVG can only interpolate paths whose commands match one for one.
+		var markers = shape.Markers.Select(marker => marker.Path).ToList();
+		var signature = $"{shape.Line}|{shape.Area}|{String.Join(';', bars.Select(bar => $"{bar.Key}:{bar.Value.Start}:{bar.Value.Length}"))}|{String.Join(';', markers)}";
+
+		if (signature != current.LastSignature) {
+			current.LineFrom = Morphable(current.LastLine, shape.Line) ? current.LastLine : null;
+			current.AreaFrom = Morphable(current.LastArea, shape.Area) ? current.LastArea : null;
+			current.MarkersFrom = current.LastMarkers is not null && current.LastMarkers.Count == markers.Count ? current.LastMarkers : null;
+			current.BarsFrom = current.LastBars;
+			current.LastSignature = signature;
+			current.LastLine = shape.Line;
+			current.LastArea = shape.Area;
+			current.LastMarkers = markers;
+			current.LastBars = bars;
+			current.Version++;
+		}
+
+		shape.Version = current.Version;
+	}
+
+	// A radar in a square space of -50..50 about its centre, its outer ring at RadarRadius so the spoke labels fit
+	// around it. Spoke k of n points k/n of a turn clockwise from twelve o'clock.
+	private Drawing DrawRadar(List<TItem> items, IXAxis<TItem>? xAxis, YAxis? yAxis, List<SeriesBase<TItem>> series, Boolean chartAnimate, TimeSpan chartDuration) {
+		var count = items.Count;
+		var values = series.Select(current => items.Select(current.Read).ToList()).ToList();
+		var found = values.SelectMany(list => list).Where(Double.IsFinite).Append(0).ToList();
+		var format = yAxis?.Format ?? NumberFormat;
+		var (map, ticks) = Fit(found, yAxis?.Min, yAxis?.Max, yAxis?.Scale ?? Scale.Linear, yAxis?.Nice ?? true, yAxis?.TickCount);
+		var labels = items.Select((item, i) => xAxis is null ? (i + 1).ToString(CultureInfo.CurrentCulture) : Values.Format(xAxis.Read(item), xAxis.Format)).ToList();
+
+		String At(Int32 k, Double reach) {
+			var angle = 2 * Math.PI * k / count;
+
+			return $"{SvgNumber.Format(Math.Sin(angle) * reach * RadarRadius)} {SvgNumber.Format(-Math.Cos(angle) * reach * RadarRadius)}";
+		}
+
+		var grid = new StringBuilder();
+
+		if (this.parts.Grid is not null && count > 0) {
+			foreach (var reach in ticks.Select(tick => Math.Clamp(map(tick), 0, 1)).Where(reach => reach > 0)) {
+				grid.Append(Outline(Enumerable.Range(0, count).Select(k => At(k, reach))));
+			}
+
+			for (var k = 0; k < count; k++) {
+				grid.Append("M0 0L").Append(At(k, 1));
+			}
+		}
+
+		var shapes = new List<Shape>(series.Count);
+
+		for (var s = 0; s < series.Count; s++) {
+			var current = series[s];
+			var shape = new Shape {
+				Series = current,
+				Name = current.Name ?? $"Series {s + 1}",
+				Style = Swatch(s, current.Color),
+				Class = current.Class,
+				Animate = current.Animate ?? chartAnimate,
+				Duration = Duration(current.AnimationDuration ?? chartDuration),
+				ShowMarkers = true,
+			};
+			var points = new List<String>();
+
+			for (var k = 0; k < count; k++) {
+				if (!Double.IsFinite(values[s][k])) {
+					continue;
+				}
+
+				var point = At(k, Math.Clamp(map(values[s][k]), 0, 1));
+
+				points.Add(point);
+				shape.Markers.Add(new Marker($"M{point}h0", $"{shape.Name} · {labels[k]}: {values[s][k].ToString(format, CultureInfo.CurrentCulture)}"));
+			}
+
+			if (points.Count > 0) {
+				shape.Line = Outline(points);
+				shape.Area = shape.Line;
+			}
+
+			Track(current, shape, new Dictionary<Int32, (Double Start, Double Length)>());
+			shapes.Add(shape);
+		}
+
+		return new Drawing(
+			Enumerable.Range(0, count).Select(k => new Tick((Double)k / count, labels[k])).ToList(),
+			ticks.Select(tick => new Tick(Math.Clamp(map(tick), 0, 1), tick.ToString(format, CultureInfo.CurrentCulture))).ToList(),
+			[],
+			grid.ToString(),
+			shapes,
+			shapes.Select(shape => new Key(shape.Name, shape.Style)).ToList(),
+			series.Count > 0 && !values.Any(list => list.Any(Double.IsFinite)),
+			chartAnimate,
+			Duration(chartDuration),
+			false,
+			false,
+			true
+		);
+	}
+
+	private static String Outline(IEnumerable<String> points) {
+		return $"M{String.Join("L", points)}Z";
 	}
 
 	private static (Func<Double, Double> Map, Double Baseline, String Format, IReadOnlyList<Tick> Ticks) FitAxis(YAxis? axis, IEnumerable<Int32> members, List<SeriesBase<TItem>> series, Double[][] lows, Double[][] highs) {
@@ -622,7 +721,7 @@ public partial class Chart<TItem> : IDisposable {
 		return $"{SvgNumber.Format(position * 100)}%";
 	}
 
-	private sealed record Drawing(IReadOnlyList<Tick> XTicks, IReadOnlyList<Tick> YTicks, IReadOnlyList<Tick> RightTicks, String Grid, IReadOnlyList<Shape> Shapes, IReadOnlyList<Key> Keys, Boolean Empty, Boolean Animate, String Duration, Boolean Pie, Boolean Sideways);
+	private sealed record Drawing(IReadOnlyList<Tick> XTicks, IReadOnlyList<Tick> YTicks, IReadOnlyList<Tick> RightTicks, String Grid, IReadOnlyList<Shape> Shapes, IReadOnlyList<Key> Keys, Boolean Empty, Boolean Animate, String Duration, Boolean Pie, Boolean Sideways, Boolean Radar);
 
 	private sealed record Key(String Name, String Style);
 

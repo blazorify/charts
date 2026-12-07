@@ -1,0 +1,12 @@
+@page "/radar"
+
+<PageTitle>Radar</PageTitle>
+
+<Chart Items="this.Skills" Animate="false" style="max-width: 40rem">
+	<XAxis Value="s => s.Name" />
+	<YAxis Min="0" Max="10" TickCount="5" />
+	<Grid />
+	<RadarSeries Value="s => s.Alice" Name="Alice" />
+	<RadarSeries Value="s => s.Bob" Name="Bob" />
+	<Legend />
+</Chart>

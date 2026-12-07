@@ -352,6 +352,28 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// A radar stays round in a plot far wider than tall: its spoke labels sit as far right of the centre as above
+	/// it, and the point at the top of the scale is what the pointer hits there.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Radar_IsRoundAndItsPointsAreHit(string engine) {
+		var page = await this.Open(engine, "/radar", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		var plot = await Box(page, ".bc-plot");
+		var (x, y) = (Centre(plot), Middle(plot));
+		var top = await Box(page, ".bc-spoke >> text='Speed'");
+		var right = await Box(page, ".bc-spoke >> text='Power'");
+
+		Assert.True(plot.Width > plot.Height * 1.5, $"The plot is {plot.Width}px by {plot.Height}px.");
+		Assert.Equal(y - Middle(top), Centre(right) - x, 1.5);
+		Assert.Equal(plot.Height * 0.45, y - Middle(top), 1.5);
+		Assert.Equal("Alice · Speed: 10", await TitleAt(page, x, y - (plot.Height * 0.38)));
+	}
+
+	/// <summary>
 	/// The first draw grows from the baseline: early on the line is still low, and later it is at full height.
 	/// </summary>
 	[Theory]

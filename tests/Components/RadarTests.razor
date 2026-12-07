@@ -1,0 +1,165 @@
+@inherits ChartTestContext
+
+@code {
+	private static readonly List<Row> FourRows = [new("Speed", 10), new("Power", 5), new("Range", 10), new("Cost", 5)];
+
+	/// <summary>
+	/// A radar series is a closed outline through one point per item, each on its own spoke clockwise from twelve
+	/// o'clock, at a distance from the centre set by the YAxis. This is the skills comparison every radar shows.
+	/// </summary>
+	[Fact]
+	public void RadarSeries_DrawsAClosedOutlineOnTheSpokes() {
+		var cut = Render(@<Chart Items="FourRows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<RadarSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("M0 -38L19 0L0 38L-19 0Z", cut.Find("path.bc-line").GetAttribute("d"));
+		Assert.Equal("M0 -38L19 0L0 38L-19 0Z", cut.Find("path.bc-area").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// A value above Max sits on the outer ring and one below Min at the centre, so a stray value never leaves the
+	/// chart.
+	/// </summary>
+	[Fact]
+	public void RadarSeries_ValuesOutsideTheScale_ClampToTheRings() {
+		List<Row> rows = [new("A", 20), new("B", -5), new("C", 10)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<RadarSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.StartsWith("M0 -38L0 0L", cut.Find("path.bc-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// A missing value skips its spoke, and the outline joins the neighbours on either side.
+	/// </summary>
+	[Fact]
+	public void RadarSeries_NullValue_SkipsItsSpoke() {
+		List<Row> rows = [new("A", 10), new("B", null), new("C", 10), new("D", 10)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<RadarSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("M0 -38L0 38L-38 0Z", cut.Find("path.bc-line").GetAttribute("d"));
+		Assert.Equal(3, cut.FindAll("path.bc-marker").Count);
+	}
+
+	/// <summary>
+	/// Fewer than three items still draw, as a line or a dot, rather than throwing: data that shrinks at run time
+	/// must not take the page down.
+	/// </summary>
+	[Fact]
+	public void RadarSeries_TwoItems_StillDraws() {
+		List<Row> rows = [new("A", 10), new("B", 10)];
+
+		var cut = Render(@<Chart Items="rows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<RadarSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("M0 -38L0 38Z", cut.Find("path.bc-line").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// The spokes are labelled with the items, and the rings with the YAxis ticks.
+	/// </summary>
+	[Fact]
+	public void RadarSeries_LabelsSpokesAndRings() {
+		var cut = Render(@<Chart Items="FourRows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" TickCount="2" />
+			<RadarSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal(["Speed", "Power", "Range", "Cost"], cut.FindAll(".bc-spoke").Select(label => label.TextContent));
+		Assert.Equal(["0", "5", "10"], cut.FindAll(".bc-ring").Select(label => label.TextContent));
+		Assert.Empty(cut.FindAll(".bc-x-labels"));
+		Assert.Empty(cut.FindAll(".bc-y-labels"));
+	}
+
+	/// <summary>
+	/// The grid draws a ring per tick beyond the centre and a spoke per item.
+	/// </summary>
+	[Fact]
+	public void RadarSeries_GridDrawsRingsAndSpokes() {
+		var cut = Render(@<Chart Items="FourRows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" TickCount="2" />
+			<Grid />
+			<RadarSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("M0 -19L19 0L0 19L-19 0ZM0 -38L38 0L0 38L-38 0ZM0 0L0 -38M0 0L38 0M0 0L0 38M0 0L-38 0", cut.Find("path.bc-grid").GetAttribute("d"));
+	}
+
+	/// <summary>
+	/// Each point carries a tooltip with the series, the spoke and the value.
+	/// </summary>
+	[Fact]
+	public void RadarSeries_PointsCarryATooltip() {
+		var cut = Render(@<Chart Items="FourRows">
+			<XAxis Value="r => r.Label" />
+			<RadarSeries Value="r => r.A" Name="Alice" />
+		</Chart>);
+
+		Assert.Equal("Alice · Power: 5", cut.FindAll("path.bc-marker > title")[1].TextContent);
+	}
+
+	/// <summary>
+	/// A radar chart holds radar series only; a line among them has no sensible place.
+	/// </summary>
+	[Fact]
+	public void RadarSeries_WithOtherSeries_Throws() {
+		var error = Assert.Throws<InvalidOperationException>(() => Render(@<Chart Items="FourRows">
+			<XAxis Value="r => r.Label" />
+			<RadarSeries Value="r => r.A" />
+			<LineSeries Value="r => r.A" />
+		</Chart>));
+
+		Assert.Contains("RadarSeries", error.Message);
+	}
+
+	/// <summary>
+	/// The first draw grows from the centre.
+	/// </summary>
+	[Fact]
+	public void RadarSeries_FirstDraw_GrowsFromTheCentre() {
+		var cut = Render(@<Chart Items="FourRows">
+			<XAxis Value="r => r.Label" />
+			<RadarSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("0", cut.Find("animateTransform").GetAttribute("from"));
+	}
+
+	/// <summary>
+	/// New data morphs the outline from the old shape to the new one.
+	/// </summary>
+	[Fact]
+	public void DataChange_MorphsTheOutline() {
+		var cut = Render<Chart<Row>>(@<Chart Items="FourRows">
+			<XAxis Value="r => r.Label" />
+			<YAxis Min="0" Max="10" />
+			<RadarSeries Value="r => r.A" />
+		</Chart>);
+
+		List<Row> next = [new("Speed", 5), new("Power", 10), new("Range", 5), new("Cost", 10)];
+
+		cut.Render(p => p.Add(c => c.Items, next));
+
+		var morph = cut.Find("path.bc-line > animate[attributeName=d]");
+
+		Assert.Equal("M0 -38L19 0L0 38L-19 0Z", morph.GetAttribute("from"));
+		Assert.Equal("M0 -19L38 0L0 19L-38 0Z", morph.GetAttribute("to"));
+	}
+}
