@@ -96,6 +96,42 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// Shown X labels keep a clear gap between them, even beside an edge label pulled inwards, whatever the font. A
+	/// 20rem chart over ninety seconds once printed 09:17:00 over 09:17:15, and on CI's fonts 09:17:30 ran into
+	/// 09:17:45; two labels with no gap read as one.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium", "0.75rem")]
+	[InlineData("chromium", "0.9rem")]
+	[InlineData("firefox", "0.75rem")]
+	[InlineData("firefox", "0.9rem")]
+	[InlineData("webkit", "0.75rem")]
+	[InlineData("webkit", "0.9rem")]
+	public async Task XLabels_KeepAGap(string engine, string fontSize) {
+		// JavaScript stays on: Playwright adds the style tag by script.
+		var page = await this.Open(engine, "/time", new());
+
+		await page.AddStyleTagAsync(new() { Content = $"#timeline {{ --bc-font-size: {fontSize}; }}" });
+
+		var shown = await page.EvalOnSelectorAllAsync<double[][]>("#timeline .bc-x-labels > span", """
+			spans => spans.map(span => {
+				const range = document.createRange();
+				range.selectNodeContents(span);
+				return [span.getBoundingClientRect(), range.getBoundingClientRect()];
+			})
+				// A hidden label sits on a clipped second line; Firefox lets the top of its text box reach over the clip.
+				.filter(([span, text]) => (text.top + text.bottom) / 2 < span.bottom)
+				.map(([, text]) => [text.left, text.right])
+			""");
+
+		Assert.True(shown.Length >= 2, $"Only {shown.Length} labels are shown.");
+
+		for (var i = 1; i < shown.Length; i++) {
+			Assert.True(shown[i][0] - shown[i - 1][1] >= MinLabelGap, $"Label {i} starts {shown[i][0] - shown[i - 1][1]}px after label {i - 1} ends.");
+		}
+	}
+
+	/// <summary>
 	/// The site's CSS sets the palette and the font, and a series' Color parameter wins over the palette.
 	/// </summary>
 	[Theory]
@@ -431,6 +467,9 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 
 		return page;
 	}
+
+	// The stylesheet's default gap between X labels is 0.5rem, 8px.
+	private const double MinLabelGap = 8;
 
 	private static async Task<LocatorBoundingBoxResult> Box(IPage page, string selector) {
 		var box = await page.Locator(selector).BoundingBoxAsync();

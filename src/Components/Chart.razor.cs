@@ -682,16 +682,39 @@ public partial class Chart<TItem> : IDisposable {
 		return !String.IsNullOrEmpty(from) && !String.IsNullOrEmpty(to) && from.Where(Char.IsLetter).SequenceEqual(to.Where(Char.IsLetter));
 	}
 
-	private static String? EdgeClass(Double position) {
+	// The labels at the ends align inwards and always show. Every other label beside an edge, and every second label,
+	// may be hidden: its width is the room its neighbours leave it, each assumed as wide as itself and shown, less a
+	// gap, and the stylesheet hides it where its text does not fit. A centred neighbour reaches half its width
+	// towards it, an edge label its whole width, which leaves two thirds of the distance.
+	private static (String? Class, String Style) Placement(IReadOnlyList<Tick> ticks, Int32 index) {
+		static Boolean AtEdge(Double position) {
+			return position < 0.01 || position > 0.99;
+		}
+
+		var position = ticks[index].Position;
+		var left = $"left:{Percent(position)}";
+
 		if (position < 0.01) {
-			return "bc-start";
+			return ("bc-start", left);
 		}
 
 		if (position > 0.99) {
-			return "bc-end";
+			return ("bc-end", left);
 		}
 
-		return null;
+		var neighbours = new[] { index - 1, index + 1 }.Where(n => n >= 0 && n < ticks.Count).ToList();
+
+		if (index % 2 == 0 && !neighbours.Any(n => AtEdge(ticks[n].Position))) {
+			return (null, left);
+		}
+
+		var limits = neighbours.Select(n => {
+			var share = AtEdge(ticks[n].Position) ? 2d / 3 : 1;
+
+			return $"calc({SvgNumber.Format(Math.Abs(ticks[n].Position - position) * share * 100)}cqw - {SvgNumber.Format(share)} * var(--bc-label-gap, 0.5rem))";
+		});
+
+		return ("bc-fit", $"{left};width:min({String.Join(",", limits)})");
 	}
 
 	private static String Percent(Double position) {
