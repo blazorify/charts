@@ -132,15 +132,14 @@
 
 /* A label that does not fit its room wraps past the zero-width space before it, onto a second line that is clipped
    away. */
-.bc-x-labels > span.bc-beside-edge {
-	width: calc(var(--bc-room) * 100cqw);
+.bc-x-labels > span.bc-fit {
 	height: 1lh;
 	overflow: hidden;
 	white-space: normal;
 	text-align: center;
 }
 
-.bc-x-labels > span.bc-beside-edge::before {
+.bc-x-labels > span.bc-fit::before {
 	content: "\200B";
 }
 

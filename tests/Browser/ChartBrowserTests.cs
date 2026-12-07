@@ -96,15 +96,22 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
-	/// No two X labels overlap, even beside an edge label pulled inwards. A 20rem chart over ninety seconds once printed
-	/// 09:17:00 over 09:17:15 and 09:18:15 over 09:18:30.
+	/// Shown X labels keep a clear gap between them, even beside an edge label pulled inwards, whatever the font. A
+	/// 20rem chart over ninety seconds once printed 09:17:00 over 09:17:15, and on CI's fonts 09:17:30 ran into
+	/// 09:17:45; two labels with no gap read as one.
 	/// </summary>
 	[Theory]
-	[InlineData("chromium")]
-	[InlineData("firefox")]
-	[InlineData("webkit")]
-	public async Task XLabels_DoNotOverlap(string engine) {
-		var page = await this.Open(engine, "/time", new() { JavaScriptEnabled = false });
+	[InlineData("chromium", "0.75rem")]
+	[InlineData("chromium", "0.9rem")]
+	[InlineData("firefox", "0.75rem")]
+	[InlineData("firefox", "0.9rem")]
+	[InlineData("webkit", "0.75rem")]
+	[InlineData("webkit", "0.9rem")]
+	public async Task XLabels_KeepAGap(string engine, string fontSize) {
+		// JavaScript stays on: Playwright adds the style tag by script.
+		var page = await this.Open(engine, "/time", new());
+
+		await page.AddStyleTagAsync(new() { Content = $"#timeline {{ --bc-font-size: {fontSize}; }}" });
 
 		var shown = await page.EvalOnSelectorAllAsync<double[][]>("#timeline .bc-x-labels > span", """
 			spans => spans.map(span => {
@@ -120,7 +127,7 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 		Assert.True(shown.Length >= 2, $"Only {shown.Length} labels are shown.");
 
 		for (var i = 1; i < shown.Length; i++) {
-			Assert.True(shown[i][0] >= shown[i - 1][1], $"Label {i} starts at {shown[i][0]}px, before label {i - 1} ends at {shown[i - 1][1]}px.");
+			Assert.True(shown[i][0] - shown[i - 1][1] >= MinLabelGap, $"Label {i} starts {shown[i][0] - shown[i - 1][1]}px after label {i - 1} ends.");
 		}
 	}
 
@@ -415,6 +422,9 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 
 		return page;
 	}
+
+	// The stylesheet's default gap between X labels is 0.5rem, 8px.
+	private const double MinLabelGap = 8;
 
 	private static async Task<LocatorBoundingBoxResult> Box(IPage page, string selector) {
 		var box = await page.Locator(selector).BoundingBoxAsync();
