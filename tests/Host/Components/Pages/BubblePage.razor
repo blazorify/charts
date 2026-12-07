@@ -1,0 +1,9 @@
+@page "/bubble"
+
+<PageTitle>Bubble</PageTitle>
+
+<Chart Items="this.Blobs" Animate="false" style="max-width: 40rem">
+	<XAxis Value="b => b.X" Min="0" Max="100" />
+	<YAxis Min="0" Max="100" />
+	<BubbleSeries Value="b => b.Y" Size="b => b.Size" Name="Blobs" MaxRadius="20" />
+</Chart>

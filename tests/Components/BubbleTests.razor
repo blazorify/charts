@@ -1,0 +1,100 @@
+@inherits ChartTestContext
+
+@code {
+	/// <summary>
+	/// A bubble's area is proportional to its Size, and the largest Size gets MaxRadius: a quarter of the size is
+	/// half the diameter, so twice the population looks twice as big.
+	/// </summary>
+	[Fact]
+	public void BubbleSeries_AreaIsProportionalToSize() {
+		List<Blob> blobs = [new(1, 10, 25), new(2, 20, 100)];
+
+		var cut = Render(@<Chart Items="blobs">
+			<XAxis Value="b => b.X" />
+			<YAxis Min="0" Max="20" />
+			<BubbleSeries Value="b => b.Y" Size="b => b.Size" MaxRadius="20" />
+		</Chart>);
+
+		var bubbles = cut.FindAll("path.bc-bubble");
+
+		Assert.Equal(["M100 0h0", "M0 50h0"], bubbles.Select(bubble => bubble.GetAttribute("d")));
+		Assert.Equal(["stroke-width:40px", "stroke-width:20px"], bubbles.Select(bubble => bubble.GetAttribute("style")));
+	}
+
+	/// <summary>
+	/// Without MaxRadius the largest bubble is 20px across its radius.
+	/// </summary>
+	[Fact]
+	public void BubbleSeries_DefaultMaxRadius_Is20() {
+		List<Blob> blobs = [new(1, 10, 7)];
+
+		var cut = Render(@<Chart Items="blobs">
+			<XAxis Value="b => b.X" />
+			<BubbleSeries Value="b => b.Y" Size="b => b.Size" />
+		</Chart>);
+
+		Assert.Equal("stroke-width:40px", cut.Find("path.bc-bubble").GetAttribute("style"));
+	}
+
+	/// <summary>
+	/// Bubbles are drawn largest first, so a small one in front of a big one can still be seen and pointed at.
+	/// </summary>
+	[Fact]
+	public void BubbleSeries_DrawsLargestFirst() {
+		List<Blob> blobs = [new(1, 10, 1), new(2, 10, 9), new(3, 10, 4)];
+
+		var cut = Render(@<Chart Items="blobs">
+			<XAxis Value="b => b.X" />
+			<BubbleSeries Value="b => b.Y" Size="b => b.Size" MaxRadius="30" />
+		</Chart>);
+
+		Assert.Equal(["stroke-width:60px", "stroke-width:40px", "stroke-width:20px"], cut.FindAll("path.bc-bubble").Select(bubble => bubble.GetAttribute("style")));
+	}
+
+	/// <summary>
+	/// A zero, negative or missing Size, or a missing value, draws no bubble: there is no area to show.
+	/// </summary>
+	[Fact]
+	public void BubbleSeries_NoPositiveSizeOrValue_DrawsNothing() {
+		List<Blob> blobs = [new(1, 10, 0), new(2, 10, -5), new(3, 10, null), new(4, null, 5), new(5, 10, 5)];
+
+		var cut = Render(@<Chart Items="blobs">
+			<XAxis Value="b => b.X" />
+			<BubbleSeries Value="b => b.Y" Size="b => b.Size" />
+		</Chart>);
+
+		Assert.Single(cut.FindAll("path.bc-bubble"));
+	}
+
+	/// <summary>
+	/// Sizes are compared across every bubble series in the chart, so equal sizes in two groups look equal.
+	/// </summary>
+	[Fact]
+	public void BubbleSeries_SizeScalesAcrossTheChart() {
+		List<Blob> blobs = [new(1, 10, 100), new(2, 10, 25)];
+
+		var cut = Render(@<Chart Items="blobs">
+			<XAxis Value="b => b.X" />
+			<BubbleSeries Value="b => b.X == 1 ? b.Y : null" Size="b => b.Size" MaxRadius="20" />
+			<BubbleSeries Value="b => b.X == 2 ? b.Y : null" Size="b => b.Size" MaxRadius="20" />
+		</Chart>);
+
+		Assert.Equal(["stroke-width:40px", "stroke-width:20px"], cut.FindAll("path.bc-bubble").Select(bubble => bubble.GetAttribute("style")));
+	}
+
+	/// <summary>
+	/// A bubble's tooltip reads X and Y in their axes' formats, then its Size.
+	/// </summary>
+	[Fact]
+	public void BubbleSeries_TooltipShowsXYAndSize() {
+		List<Blob> blobs = [new(41000, 81, 67000000)];
+
+		var cut = Render(@<Chart Items="blobs">
+			<XAxis Value="b => b.X" />
+			<YAxis />
+			<BubbleSeries Value="b => b.Y" Size="b => b.Size" Name="Countries" />
+		</Chart>);
+
+		Assert.Equal("Countries · 41,000: 81 (Size 67,000,000)", cut.Find("path.bc-bubble > title").TextContent);
+	}
+}

@@ -192,7 +192,8 @@
 
 /* A zero-length path with round caps and a stroke that does not scale is a dot that stays round in a stretched plot. */
 .bc-marker,
-.bc-hit {
+.bc-hit,
+.bc-bubble {
 	fill: none;
 	stroke-linecap: round;
 }
@@ -200,6 +201,11 @@
 .bc-marker {
 	stroke: var(--bc-color);
 	stroke-width: var(--bc-marker-size, 7px);
+}
+
+.bc-bubble {
+	stroke: var(--bc-color);
+	stroke-opacity: var(--bc-bubble-opacity, 0.6);
 }
 
 .bc-hit {
