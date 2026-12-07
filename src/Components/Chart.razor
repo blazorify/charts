@@ -206,9 +206,14 @@
 			@if (!drawing.Pie && !drawing.Radar && (drawing.Sideways ? this.parts.YAxis is not null : this.parts.XAxis is not null))
 			{
 				<div class="bc-x-labels" aria-hidden="true">
-					@foreach (var tick in drawing.Sideways ? drawing.YTicks : drawing.XTicks)
+					@{
+						var bottomTicks = drawing.Sideways ? drawing.YTicks : drawing.XTicks;
+					}
+					@for (var t = 0; t < bottomTicks.Count; t++)
 					{
-						<span class="@EdgeClass(tick.Position)" style="left:@Percent(tick.Position)">@tick.Label</span>
+						var (labelClass, labelStyle) = Placement(bottomTicks, t);
+
+						<span class="@labelClass" style="@labelStyle">@bottomTicks[t].Label</span>
 					}
 				</div>
 				@if ((drawing.Sideways ? this.parts.YAxis!.Title : (this.parts.XAxis as IXAxis<TItem>)?.Title) is { } bottomTitle)

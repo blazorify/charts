@@ -127,6 +127,7 @@
 	grid-row: 3;
 	grid-column: 3;
 	display: grid;
+	container-type: inline-size;
 	margin-top: 0.375rem;
 }
 
@@ -146,6 +147,19 @@
 
 .bc-x-labels > span.bc-end {
 	transform: translateX(-100%);
+}
+
+/* A label that does not fit its room wraps past the zero-width space before it, onto a second line that is clipped
+   away. */
+.bc-x-labels > span.bc-fit {
+	height: 1lh;
+	overflow: hidden;
+	white-space: normal;
+	text-align: center;
+}
+
+.bc-x-labels > span.bc-fit::before {
+	content: "\200B";
 }
 
 .bc-x-title {
