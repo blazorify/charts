@@ -374,6 +374,22 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// An earlier series' point inside a later series' filled area still shows its own tooltip: Alice's Power of 6
+	/// lies under Bob's area, which reaches 8 there. On blazorify.local such points showed no tooltip at all.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task Radar_PointUnderALaterAreaShowsItsTooltip(string engine) {
+		var page = await this.Open(engine, "/radar", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		var plot = await Box(page, ".bc-plot");
+
+		Assert.Equal("Alice · Power: 6", await TitleAt(page, Centre(plot) + (plot.Height * 0.38 * 0.6), Middle(plot)));
+	}
+
+	/// <summary>
 	/// A polar area's slices reach as far as their values in a plot far wider than tall: pointing inside a slice's
 	/// radius hits it, and just beyond a shorter slice's edge hits nothing.
 	/// </summary>

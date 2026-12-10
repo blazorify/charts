@@ -214,6 +214,12 @@
 	stroke: none;
 }
 
+/* Lines and areas carry no tooltip, so the pointer passes through them to another series' points beneath. */
+.bc-line,
+.bc-area {
+	pointer-events: none;
+}
+
 .bc-bar {
 	fill: var(--bc-color);
 }
