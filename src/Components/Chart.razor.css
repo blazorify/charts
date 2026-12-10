@@ -109,9 +109,18 @@
 	opacity: var(--bc-label-opacity, 0.7);
 }
 
+/* The labels lie over the drawing, so the pointer passes through them to the slice or point beneath. */
+.bc-radar-labels {
+	pointer-events: none;
+}
+
+/* A backdrop in the page's own colour keeps a ring label legible over a filled slice. */
 .bc-radar-labels > .bc-ring {
 	transform: translate(0.25rem, -50%);
 	font-size: 0.9em;
+	padding: 0 0.2em;
+	border-radius: 0.2em;
+	background: color-mix(in srgb, Canvas 75%, transparent);
 }
 
 .bc-plot > svg {

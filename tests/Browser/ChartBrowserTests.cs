@@ -395,6 +395,21 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// The ring labels sit over the first slice, yet pointing at one still hits the slice and shows its tooltip.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task PolarArea_SliceUnderARingLabelShowsItsTooltip(string engine) {
+		var page = await this.Open(engine, "/polar", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		var label = await Box(page, ".bc-ring >> text='4'");
+
+		Assert.Equal("Search: 10", await TitleAt(page, Centre(label), Middle(label)));
+	}
+
+	/// <summary>
 	/// The first draw grows from the baseline: early on the line is still low, and later it is at full height.
 	/// </summary>
 	[Theory]
