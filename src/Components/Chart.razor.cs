@@ -176,12 +176,12 @@ public partial class Chart<TItem> : IDisposable {
 			throw new InvalidOperationException("Orientation.Horizontal takes no right YAxis.");
 		}
 
-		if (series.Any(s => s.Kind == SeriesKind.Pie)) {
+		if (series.FirstOrDefault(s => s.Kind is SeriesKind.Pie or SeriesKind.PolarArea) is { } round) {
 			if (series.Count > 1) {
-				throw new InvalidOperationException("A Chart with a PieSeries cannot hold other series.");
+				throw new InvalidOperationException($"A Chart with a {(round.Kind == SeriesKind.Pie ? "PieSeries" : "PolarAreaSeries")} cannot hold other series.");
 			}
 
-			return DrawPie(items, series[0], chartAnimate, chartDuration);
+			return this.DrawPie(items, round, yAxis, chartAnimate, chartDuration);
 		}
 
 		if (series.Any(s => s.Kind == SeriesKind.Radar)) {
@@ -463,10 +463,16 @@ public partial class Chart<TItem> : IDisposable {
 	}
 
 	// A pie in a square space of -50..50 about its centre, so it stays round whatever the chart's width.
-	private static Drawing DrawPie(List<TItem> items, SeriesBase<TItem> series, Boolean chartAnimate, TimeSpan chartDuration) {
+	// A pie, or a polar area, in a square space of -50..50 about its centre, so it stays round whatever the chart's
+	// width. A pie's slices share the turn by value; a polar area's share it equally and reach out by value, to
+	// RadarRadius at the axis's maximum so the ring labels fit beside them.
+	private Drawing DrawPie(List<TItem> items, SeriesBase<TItem> series, YAxis? yAxis, Boolean chartAnimate, TimeSpan chartDuration) {
 		var pie = (IPieSeries<TItem>)series;
+		var polar = series.Kind == SeriesKind.PolarArea;
 		var values = items.Select(series.Read).ToList();
 		var total = values.Where(value => value > 0).Sum();
+		var format = yAxis?.Format ?? NumberFormat;
+		var (map, ticks) = polar ? Fit(values.Where(Double.IsFinite).Append(0).ToList(), yAxis?.Min, yAxis?.Max, yAxis?.Scale ?? Scale.Linear, yAxis?.Nice ?? true, yAxis?.TickCount) : (null, []);
 		var shape = new Shape {
 			Series = series,
 			Name = series.Name ?? "Series 1",
@@ -476,13 +482,29 @@ public partial class Chart<TItem> : IDisposable {
 		var start = 0d;
 
 		for (var i = 0; i < items.Count; i++) {
+			var name = pie.ReadLabel(items[i]) ?? $"Slice {i + 1}";
+
+			if (polar) {
+				var reach = Double.IsFinite(values[i]) ? Math.Clamp(map!(values[i]), 0, 1) : 0;
+
+				if (reach > 0) {
+					shape.Slices.Add(new Slice(
+						PathBuilder.Slice(0, 0, reach * RadarRadius, 0, i * 360d / items.Count, (i + 1) * 360d / items.Count),
+						name,
+						Swatch(i, null),
+						$"{name}: {values[i].ToString(format, CultureInfo.CurrentCulture)}"
+					));
+				}
+
+				continue;
+			}
+
 			// Not "<= 0": a NaN compares false either way and must take no slice too.
 			if (!(values[i] > 0)) {
 				continue;
 			}
 
 			var end = start + (values[i] / total * 360);
-			var name = pie.ReadLabel(items[i]) ?? $"Slice {i + 1}";
 			var share = (values[i] / total).ToString("0%", CultureInfo.CurrentCulture);
 
 			shape.Slices.Add(new Slice(
@@ -492,6 +514,16 @@ public partial class Chart<TItem> : IDisposable {
 				$"{name}: {values[i].ToString(NumberFormat, CultureInfo.CurrentCulture)} ({share})"
 			));
 			start = end;
+		}
+
+		var grid = new StringBuilder();
+
+		if (polar && this.parts.Grid is not null) {
+			foreach (var reach in ticks.Select(tick => Math.Clamp(map!(tick), 0, 1) * RadarRadius).Where(reach => reach > 0)) {
+				var radius = SvgNumber.Format(reach);
+
+				grid.Append($"M0 -{radius}A{radius} {radius} 0 1 1 0 {radius}A{radius} {radius} 0 1 1 0 -{radius}");
+			}
 		}
 
 		var paths = shape.Slices.Select(slice => slice.Path).ToList();
@@ -506,9 +538,9 @@ public partial class Chart<TItem> : IDisposable {
 
 		return new Drawing(
 			[],
+			ticks.Select(tick => new Tick(Math.Clamp(map!(tick), 0, 1), tick.ToString(format, CultureInfo.CurrentCulture))).ToList(),
 			[],
-			[],
-			String.Empty,
+			grid.ToString(),
 			[shape],
 			shape.Slices.Select(slice => new Key(slice.Name, slice.Style)).ToList(),
 			shape.Slices.Count == 0,

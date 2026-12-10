@@ -1,0 +1,10 @@
+@page "/polar"
+
+<PageTitle>Polar area</PageTitle>
+
+<Chart Items="this.Sources" Animate="false" style="max-width: 40rem">
+	<YAxis Min="0" Max="10" TickCount="5" />
+	<Grid />
+	<PolarAreaSeries Value="s => s.Visits" Label="s => s.Device" />
+	<Legend />
+</Chart>

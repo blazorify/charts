@@ -1,0 +1,107 @@
+@using Blazorify.Charts.Core.Geometry
+@inherits ChartTestContext
+
+@code {
+	private static readonly List<Row> FourRows = [new("Search", 10), new("Social", 5), new("Email", 10), new("Direct", 0)];
+
+	/// <summary>
+	/// Every slice takes an equal angle from twelve o'clock, and its radius shows its value on the YAxis scale:
+	/// the shape that tells polar area from a pie.
+	/// </summary>
+	[Fact]
+	public void PolarAreaSeries_EqualAngles_RadiusShowsTheValue() {
+		var cut = Render(@<Chart Items="FourRows">
+			<YAxis Min="0" Max="10" />
+			<PolarAreaSeries Value="r => r.A" Label="r => r.Label" />
+		</Chart>);
+
+		Assert.Equal(
+			[PathBuilder.Slice(0, 0, 38, 0, 0, 90), PathBuilder.Slice(0, 0, 19, 0, 90, 180), PathBuilder.Slice(0, 0, 38, 0, 180, 270)],
+			cut.FindAll("path.bc-slice").Select(slice => slice.GetAttribute("d"))
+		);
+	}
+
+	/// <summary>
+	/// A value above Max reaches the outer ring and no further; a null value, or one at or below Min, draws no
+	/// slice but keeps its angle, so the other slices stay where they belong.
+	/// </summary>
+	[Fact]
+	public void PolarAreaSeries_ValuesOutsideTheScale() {
+		List<Row> rows = [new("A", 20), new("B", null), new("C", -1), new("D", 5)];
+
+		var cut = Render(@<Chart Items="rows">
+			<YAxis Min="0" Max="10" />
+			<PolarAreaSeries Value="r => r.A" Label="r => r.Label" />
+		</Chart>);
+
+		Assert.Equal(
+			[PathBuilder.Slice(0, 0, 38, 0, 0, 90), PathBuilder.Slice(0, 0, 19, 0, 270, 360)],
+			cut.FindAll("path.bc-slice").Select(slice => slice.GetAttribute("d"))
+		);
+	}
+
+	/// <summary>
+	/// A slice's tooltip names it and reads its value in the YAxis format; the legend lists the slices.
+	/// </summary>
+	[Fact]
+	public void PolarAreaSeries_TooltipAndLegend() {
+		var cut = Render(@<Chart Items="FourRows">
+			<YAxis Format="N1" />
+			<PolarAreaSeries Value="r => r.A" Label="r => r.Label" />
+			<Legend />
+		</Chart>);
+
+		Assert.Equal("Social: 5.0", cut.FindAll("path.bc-slice > title")[1].TextContent);
+		Assert.Equal(["Search", "Social", "Email"], cut.FindAll(".bc-legend li").Select(item => item.TextContent));
+	}
+
+	/// <summary>
+	/// The grid draws a circle per tick beyond the centre, and the rings are labelled with the ticks.
+	/// </summary>
+	[Fact]
+	public void PolarAreaSeries_GridAndRingLabels() {
+		var cut = Render(@<Chart Items="FourRows">
+			<YAxis Min="0" Max="10" TickCount="2" />
+			<Grid />
+			<PolarAreaSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("M0 -19A19 19 0 1 1 0 19A19 19 0 1 1 0 -19M0 -38A38 38 0 1 1 0 38A38 38 0 1 1 0 -38", cut.Find("path.bc-grid").GetAttribute("d"));
+		Assert.Equal(["0", "5", "10"], cut.FindAll(".bc-ring").Select(label => label.TextContent));
+	}
+
+	/// <summary>
+	/// A polar area fills its chart alone, as a pie does.
+	/// </summary>
+	[Fact]
+	public void PolarAreaSeries_WithOtherSeries_Throws() {
+		var error = Assert.Throws<InvalidOperationException>(() => Render(@<Chart Items="FourRows">
+			<PolarAreaSeries Value="r => r.A" />
+			<LineSeries Value="r => r.A" />
+		</Chart>));
+
+		Assert.Contains("PolarAreaSeries", error.Message);
+	}
+
+	/// <summary>
+	/// The first draw grows from the centre, and new data morphs each slice to its new radius.
+	/// </summary>
+	[Fact]
+	public void PolarAreaSeries_GrowsAndMorphs() {
+		var cut = Render<Chart<Row>>(@<Chart Items="FourRows">
+			<YAxis Min="0" Max="10" />
+			<PolarAreaSeries Value="r => r.A" />
+		</Chart>);
+
+		Assert.Equal("0", cut.Find("animateTransform").GetAttribute("from"));
+
+		List<Row> next = [new("Search", 5), new("Social", 10), new("Email", 5), new("Direct", 0)];
+
+		cut.Render(p => p.Add(c => c.Items, next));
+
+		var morph = cut.Find("path.bc-slice > animate[attributeName=d]");
+
+		Assert.Equal(PathBuilder.Slice(0, 0, 38, 0, 0, 90), morph.GetAttribute("from"));
+		Assert.Equal(PathBuilder.Slice(0, 0, 19, 0, 0, 90), morph.GetAttribute("to"));
+	}
+}

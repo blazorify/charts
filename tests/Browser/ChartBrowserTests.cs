@@ -374,6 +374,42 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// A polar area's slices reach as far as their values in a plot far wider than tall: pointing inside a slice's
+	/// radius hits it, and just beyond a shorter slice's edge hits nothing.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task PolarArea_RadiusShowsTheValue(string engine) {
+		var page = await this.Open(engine, "/polar", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		var plot = await Box(page, ".bc-plot");
+		var (x, y, side) = (Centre(plot), Middle(plot), plot.Height);
+		var diagonal = Math.Sqrt(0.5);
+
+		Assert.True(plot.Width > plot.Height * 1.5, $"The plot is {plot.Width}px by {plot.Height}px.");
+		Assert.Equal("Search: 10", await TitleAt(page, x + (side * 0.3 * diagonal), y - (side * 0.3 * diagonal)));
+		Assert.Equal("Social: 5", await TitleAt(page, x + (side * 0.15 * diagonal), y + (side * 0.15 * diagonal)));
+		Assert.Null(await TitleAt(page, x + (side * 0.25 * diagonal), y + (side * 0.25 * diagonal)));
+	}
+
+	/// <summary>
+	/// The ring labels sit over the first slice, yet pointing at one still hits the slice and shows its tooltip.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium")]
+	[InlineData("firefox")]
+	[InlineData("webkit")]
+	public async Task PolarArea_SliceUnderARingLabelShowsItsTooltip(string engine) {
+		var page = await this.Open(engine, "/polar", new() { ReducedMotion = ReducedMotion.Reduce });
+
+		var label = await Box(page, ".bc-ring >> text='4'");
+
+		Assert.Equal("Search: 10", await TitleAt(page, Centre(label), Middle(label)));
+	}
+
+	/// <summary>
 	/// The first draw grows from the baseline: early on the line is still low, and later it is at full height.
 	/// </summary>
 	[Theory]
