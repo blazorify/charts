@@ -41,7 +41,7 @@
 	[Fact]
 	public void XAxis_DateOnlyWindow() {
 		var start = new DateOnly(2026, 1, 1);
-		List<Visit> visits = [new(start.AddDays(2), 0)];
+		List<Visit> visits = [new(start.AddDays(1), 0)];
 
 		var cut = Render(@<Chart Items="visits">
 			<XAxis Value="v => v.On" Start="start" End="start.AddDays(4)" />
@@ -49,7 +49,7 @@
 			<LineSeries Value="v => v.Count" Markers />
 		</Chart>);
 
-		Assert.Equal("M50 100h0", cut.Find("path.bc-marker").GetAttribute("d"));
+		Assert.Equal("M25 100h0", cut.Find("path.bc-marker").GetAttribute("d"));
 	}
 
 	/// <summary>
