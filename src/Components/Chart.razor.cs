@@ -252,7 +252,11 @@ public partial class Chart<TItem> : IDisposable {
 					break;
 				}
 
-				var scale = new TimeScale(start.Value, end.Value, xAxis.TickCount ?? 6, xAxis.FinestTick);
+				// Moments all at midnight are days. Judged on all the data, not the window alone, so the axis and a point's
+				// text do not change character as the window narrows.
+				var days = dates.Count > 0 && dates.All(date => date.TimeOfDay == TimeSpan.Zero);
+				var finest = days && start.Value.TimeOfDay == TimeSpan.Zero && end.Value.TimeOfDay == TimeSpan.Zero ? TimeUnit.Day : xAxis.FinestTick;
+				var scale = new TimeScale(start.Value, end.Value, xAxis.TickCount ?? 6, finest);
 				var format = xAxis.Format ?? scale.Interval().Unit switch {
 					TimeUnit.Year => "yyyy",
 					TimeUnit.Month => "MMM",
@@ -260,8 +264,7 @@ public partial class Chart<TItem> : IDisposable {
 					TimeUnit.Second => "HH:mm:ss",
 					_ => "HH:mm",
 				};
-				// Judged on all the data, not the window alone, so a point's text stays the same as the window narrows.
-				var pointFormat = xAxis.Format ?? (dates.All(date => date.TimeOfDay == TimeSpan.Zero) ? "d" : "g");
+				var pointFormat = xAxis.Format ?? (days ? "d" : "g");
 
 				for (var i = 0; i < items.Count; i++) {
 					if (keys[i] is DateTime date && date >= start && date <= end) {

@@ -4,7 +4,11 @@
 @code {
 	private static readonly DateOnly First = new(2026, 12, 14);
 
+	private static readonly DateTime Midnight = new(2026, 12, 14);
+
 	private static readonly string[] EachDayOnce = ["12-14 00", "12-15 00", "12-16 00", "12-17 00"];
+
+	private static readonly string[] EachHalfDay = ["12-14 00", "12-14 12", "12-15 00", "12-15 12", "12-16 00", "12-16 12", "12-17 00"];
 
 	/// <summary>
 	/// An axis of dates labels each day once, however short the range: four days of visits once read
@@ -68,33 +72,114 @@
 	}
 
 	/// <summary>
-	/// An axis of moments keeps its hour ticks over the same short range.
+	/// Dates tick by the day while there is no data yet, so the labels hold still when it arrives.
 	/// </summary>
 	[Fact]
-	public void XAxis_DateTime_KeepsHourTicks() {
-		List<Visit> visits = [new(First, 1), new(First.AddDays(3), 2)];
+	public void XAxis_DateOnlyWindowWithoutData_LabelsEachDayOnce() {
+		List<Visit> visits = [];
 
 		var cut = Render(@<Chart Items="visits">
-			<XAxis Value="v => v.On.ToDateTime(TimeOnly.MinValue)" Format="MM-dd HH" />
+			<XAxis Value="v => v.On" Start="First" End="First.AddDays(3)" Format="MM-dd HH" />
 			<LineSeries Value="v => v.Count" />
 		</Chart>);
 
-		Assert.Equal(["12-14 00", "12-14 12", "12-15 00", "12-15 12", "12-16 00", "12-16 12", "12-17 00"], Labels(cut));
+		Assert.Equal(EachDayOnce, Labels(cut));
 	}
 
 	/// <summary>
-	/// So does an axis of moments with an offset.
+	/// Moments that all fall on midnight are days, as when a database returns a date column as DateTime, so their
+	/// axis ticks by the day.
 	/// </summary>
 	[Fact]
-	public void XAxis_DateTimeOffset_KeepsHourTicks() {
-		List<Visit> visits = [new(First, 1), new(First.AddDays(3), 2)];
+	public void XAxis_DateTimesAllAtMidnight_TicksNoFinerThanADay() {
+		List<Moment> moments = [new(Midnight, 1), new(Midnight.AddDays(3), 2)];
 
-		var cut = Render(@<Chart Items="visits">
-			<XAxis Value="v => new DateTimeOffset(v.On.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(2))" Format="MM-dd HH" />
-			<LineSeries Value="v => v.Count" />
+		var cut = Render(@<Chart Items="moments">
+			<XAxis Value="m => m.At" Format="MM-dd HH" />
+			<LineSeries Value="m => m.Count" />
 		</Chart>);
 
-		Assert.Equal(["12-14 00", "12-14 12", "12-15 00", "12-15 12", "12-16 00", "12-16 12", "12-17 00"], Labels(cut));
+		Assert.Equal(EachDayOnce, Labels(cut));
+	}
+
+	/// <summary>
+	/// Moments with an offset are judged by the local time each carries, whatever their UTC times.
+	/// </summary>
+	[Fact]
+	public void XAxis_DateTimeOffsetsAllAtLocalMidnight_TicksNoFinerThanADay() {
+		var offset = TimeSpan.FromHours(2);
+		List<Reading> readings = [new(new(Midnight, offset), 1), new(new(Midnight.AddDays(3), offset), 2)];
+
+		var cut = Render(@<Chart Items="readings">
+			<XAxis Value="r => r.At" Format="MM-dd HH" />
+			<LineSeries Value="r => r.Count" />
+		</Chart>);
+
+		Assert.Equal(EachDayOnce, Labels(cut));
+	}
+
+	/// <summary>
+	/// One moment with a time keeps the hour ticks.
+	/// </summary>
+	[Fact]
+	public void XAxis_OneDateTimeWithATime_KeepsHourTicks() {
+		List<Moment> moments = [new(Midnight, 1), new(Midnight.AddHours(33), 3), new(Midnight.AddDays(3), 2)];
+
+		var cut = Render(@<Chart Items="moments">
+			<XAxis Value="m => m.At" Format="MM-dd HH" />
+			<LineSeries Value="m => m.Count" />
+		</Chart>);
+
+		Assert.Equal(EachHalfDay, Labels(cut));
+	}
+
+	/// <summary>
+	/// So does one moment with an offset and a local time, though it is midnight in UTC.
+	/// </summary>
+	[Fact]
+	public void XAxis_OneDateTimeOffsetWithALocalTime_KeepsHourTicks() {
+		var offset = TimeSpan.FromHours(2);
+		List<Reading> readings = [new(new(Midnight, offset), 1), new(new(Midnight.AddHours(26), offset), 3), new(new(Midnight.AddDays(3), offset), 2)];
+
+		var cut = Render(@<Chart Items="readings">
+			<XAxis Value="r => r.At" Format="MM-dd HH" />
+			<LineSeries Value="r => r.Count" />
+		</Chart>);
+
+		Assert.Equal(EachHalfDay, Labels(cut));
+	}
+
+	/// <summary>
+	/// A moment with a time outside the window still counts, so narrowing the window does not change what the axis
+	/// takes the data for.
+	/// </summary>
+	[Fact]
+	public void XAxis_DateTimeWithATimeOutsideTheWindow_KeepsHourTicks() {
+		List<Moment> moments = [new(Midnight, 1), new(Midnight.AddDays(3), 2), new(Midnight.AddHours(81), 3)];
+
+		var cut = Render(@<Chart Items="moments">
+			<XAxis Value="m => m.At" Start="Midnight" End="Midnight.AddDays(3)" Format="MM-dd HH" />
+			<LineSeries Value="m => m.Count" />
+		</Chart>);
+
+		Assert.Equal(EachHalfDay, Labels(cut));
+	}
+
+	/// <summary>
+	/// A window that starts or ends within a day asks for hours, even over data that is all at midnight.
+	/// </summary>
+	[Theory]
+	[InlineData(-6, 72)]
+	[InlineData(0, 78)]
+	public void XAxis_WindowWithATimeOfDay_KeepsHourTicks(int startHours, int endHours) {
+		List<Moment> moments = [new(Midnight, 1), new(Midnight.AddDays(3), 2)];
+
+		var cut = Render(@<Chart Items="moments">
+			<XAxis Value="m => m.At" Start="Midnight.AddHours(startHours)" End="Midnight.AddHours(endHours)" TickCount="7" Format="MM-dd HH" />
+			<LineSeries Value="m => m.Count" />
+		</Chart>);
+
+		Assert.Equal(EachHalfDay, Labels(cut));
 	}
 
 	private static List<string> Labels(IRenderedComponent<IComponent> cut) {
@@ -102,4 +187,8 @@
 	}
 
 	public sealed record Visit(DateOnly On, int Count);
+
+	public sealed record Moment(DateTime At, int Count);
+
+	public sealed record Reading(DateTimeOffset At, int Count);
 }

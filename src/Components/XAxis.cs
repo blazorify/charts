@@ -10,10 +10,11 @@ namespace Blazorify.Charts;
 /// </summary>
 /// <remarks>
 /// The scale follows the type <see cref="Value"/> returns: dates (<see cref="DateTime"/>, <see cref="DateOnly"/>,
-/// <see cref="DateTimeOffset"/>) give a time axis with calendar ticks, never finer than a day for
-/// <see cref="DateOnly"/>, numbers a linear axis, and anything else one category per distinct value, in order of
-/// first appearance. A chart with a <see cref="BarSeries{TItem, TValue}"/>
+/// <see cref="DateTimeOffset"/>) give a time axis with calendar ticks, numbers a linear axis, and anything else
+/// one category per distinct value, in order of first appearance. A chart with a <see cref="BarSeries{TItem, TValue}"/>
 /// always uses categories.
+/// A time axis ticks no finer than a day for <see cref="DateOnly"/>, and for moments that are all at midnight unless
+/// <see cref="Start"/> or <see cref="End"/> has a time of day.
 /// </remarks>
 /// <typeparam name="TItem">The chart's item type.</typeparam>
 /// <typeparam name="TValue">The type of the value read from each item.</typeparam>
