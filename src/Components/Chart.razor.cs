@@ -245,12 +245,14 @@ public partial class Chart<TItem> : IDisposable {
 			}
 			default: {
 				var dates = keys.OfType<DateTime>().ToList();
+				var start = Values.ToDateTime(xAxis!.Start) ?? (dates.Count > 0 ? dates.Min() : null);
+				var end = Values.ToDateTime(xAxis.End) ?? (dates.Count > 0 ? dates.Max() : null);
 
-				if (dates.Count == 0) {
+				if (start is null || end is null) {
 					break;
 				}
 
-				var scale = new TimeScale(dates.Min(), dates.Max(), xAxis!.TickCount ?? 6);
+				var scale = new TimeScale(start.Value, end.Value, xAxis.TickCount ?? 6);
 				var format = xAxis.Format ?? scale.Interval().Unit switch {
 					TimeUnit.Year => "yyyy",
 					TimeUnit.Month => "MMM",
@@ -260,7 +262,7 @@ public partial class Chart<TItem> : IDisposable {
 				};
 
 				for (var i = 0; i < items.Count; i++) {
-					if (keys[i] is DateTime date) {
+					if (keys[i] is DateTime date && date >= start && date <= end) {
 						positions[i] = scale.Map(date);
 						labels[i] = date.ToString(xAxis.Format ?? "g", CultureInfo.CurrentCulture);
 					}

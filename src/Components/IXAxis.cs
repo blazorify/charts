@@ -22,5 +22,9 @@ internal interface IXAxis<TItem> {
 
 	Scale Scale { get; }
 
+	Object? Start { get; }
+
+	Object? End { get; }
+
 	Object? Read(TItem item);
 }

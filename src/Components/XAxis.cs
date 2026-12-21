@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 
 namespace Blazorify.Charts;
@@ -15,6 +16,10 @@ namespace Blazorify.Charts;
 /// <typeparam name="TItem">The chart's item type.</typeparam>
 /// <typeparam name="TValue">The type of the value read from each item.</typeparam>
 public sealed class XAxis<TItem, TValue> : ComponentBase, IDisposable, IXAxis<TItem> {
+	// Start and End are the axis's own type, which may not be nullable, so whether they were set is recorded apart.
+	private Boolean hasStart;
+	private Boolean hasEnd;
+
 	[CascadingParameter]
 	private ChartParts? Parts { get; set; }
 
@@ -67,6 +72,32 @@ public sealed class XAxis<TItem, TValue> : ComponentBase, IDisposable, IXAxis<TI
 	[Parameter]
 	public Scale Scale { get; set; } = Scale.Linear;
 
+	/// <summary>
+	/// Where a time axis starts, instead of at the earliest date in the data, in the axis's own type. Points
+	/// before it are not drawn.
+	/// </summary>
+	[Parameter]
+	public TValue Start { get; set; } = default!;
+
+	/// <summary>
+	/// Where a time axis ends, instead of at the latest date in the data, in the axis's own type. Points after it
+	/// are not drawn.
+	/// </summary>
+	[Parameter]
+	public TValue End { get; set; } = default!;
+
+	Object? IXAxis<TItem>.Start {
+		get {
+			return this.hasStart ? this.Start : null;
+		}
+	}
+
+	Object? IXAxis<TItem>.End {
+		get {
+			return this.hasEnd ? this.End : null;
+		}
+	}
+
 	AxisKind IXAxis<TItem>.Kind {
 		get {
 			return Values.KindOf(typeof(TValue));
@@ -83,6 +114,14 @@ public sealed class XAxis<TItem, TValue> : ComponentBase, IDisposable, IXAxis<TI
 			this.Parts.XAxis = null;
 			this.Parts.Removed();
 		}
+	}
+
+	/// <inheritdoc />
+	public override Task SetParametersAsync(ParameterView parameters) {
+		this.hasStart = parameters.TryGetValue<TValue>(nameof(this.Start), out _);
+		this.hasEnd = parameters.TryGetValue<TValue>(nameof(this.End), out _);
+
+		return base.SetParametersAsync(parameters);
 	}
 
 	/// <inheritdoc />
