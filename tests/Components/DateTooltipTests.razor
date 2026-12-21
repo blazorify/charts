@@ -1,0 +1,88 @@
+@using System.Globalization
+@inherits ChartTestContext
+
+@code {
+	private static readonly DateOnly First = new(2026, 12, 14);
+
+	private static readonly List<Visit> Visits = [new(First, 120)];
+
+	/// <summary>
+	/// A point on an axis of dates names its date alone, written as the reader's culture writes it: a day's visits
+	/// once read "12/14/2026 12:00 AM", a midnight nobody recorded.
+	/// </summary>
+	[Theory]
+	[InlineData("en-US", "Visits · 12/14/2026: 120")]
+	[InlineData("de-DE", "Visits · 14.12.2026: 120")]
+	public void Tooltip_DateOnly_ShowsNoTime(string culture, string expected) {
+		CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+		var cut = Render(@<Chart Items="Visits">
+			<XAxis Value="v => v.On" />
+			<LineSeries Value="v => v.Count" Name="Visits" Markers />
+		</Chart>);
+
+		Assert.Equal(expected, Tooltip(cut));
+	}
+
+	/// <summary>
+	/// Dates that may be missing are still dates, so their points show no time either.
+	/// </summary>
+	[Fact]
+	public void Tooltip_NullableDateOnly_ShowsNoTime() {
+		var cut = Render(@<Chart Items="Visits">
+			<XAxis Value="v => (DateOnly?)v.On" />
+			<LineSeries Value="v => v.Count" Name="Visits" Markers />
+		</Chart>);
+
+		Assert.Equal("Visits · 12/14/2026: 120", Tooltip(cut));
+	}
+
+	/// <summary>
+	/// A point on an axis of moments keeps its time, midnight included.
+	/// </summary>
+	[Fact]
+	public void Tooltip_DateTime_KeepsTheTime() {
+		var midnight = First.ToDateTime(TimeOnly.MinValue);
+
+		var cut = Render(@<Chart Items="Visits">
+			<XAxis Value="v => midnight" />
+			<LineSeries Value="v => v.Count" Name="Visits" Markers />
+		</Chart>);
+
+		Assert.Equal($"Visits · {midnight.ToString("g", CultureInfo.CurrentCulture)}: 120", Tooltip(cut));
+	}
+
+	/// <summary>
+	/// So does a point on an axis of moments with an offset.
+	/// </summary>
+	[Fact]
+	public void Tooltip_DateTimeOffset_KeepsTheTime() {
+		var midnight = First.ToDateTime(TimeOnly.MinValue);
+
+		var cut = Render(@<Chart Items="Visits">
+			<XAxis Value="v => new DateTimeOffset(midnight, TimeSpan.FromHours(2))" />
+			<LineSeries Value="v => v.Count" Name="Visits" Markers />
+		</Chart>);
+
+		Assert.Equal($"Visits · {midnight.ToString("g", CultureInfo.CurrentCulture)}: 120", Tooltip(cut));
+	}
+
+	/// <summary>
+	/// An axis's own Format still writes the date in its points' tooltips.
+	/// </summary>
+	[Fact]
+	public void Tooltip_DateOnlyWithAFormat_UsesTheFormat() {
+		var cut = Render(@<Chart Items="Visits">
+			<XAxis Value="v => v.On" Format="yyyy-MM-dd" />
+			<LineSeries Value="v => v.Count" Name="Visits" Markers />
+		</Chart>);
+
+		Assert.Equal("Visits · 2026-12-14: 120", Tooltip(cut));
+	}
+
+	private static string Tooltip(IRenderedComponent<IComponent> cut) {
+		return cut.Find(".bc-marker title").TextContent;
+	}
+
+	public sealed record Visit(DateOnly On, int Count);
+}

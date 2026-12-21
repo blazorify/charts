@@ -264,7 +264,7 @@ public partial class Chart<TItem> : IDisposable {
 				for (var i = 0; i < items.Count; i++) {
 					if (keys[i] is DateTime date && date >= start && date <= end) {
 						positions[i] = scale.Map(date);
-						labels[i] = date.ToString(xAxis.Format ?? "g", CultureInfo.CurrentCulture);
+						labels[i] = date.ToString(xAxis.Format ?? (xAxis.FinestTick == TimeUnit.Day ? "d" : "g"), CultureInfo.CurrentCulture);
 					}
 				}
 
