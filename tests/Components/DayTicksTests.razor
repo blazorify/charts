@@ -53,6 +53,21 @@
 	}
 
 	/// <summary>
+	/// A window of a few dates labels each of its days once, those without data included.
+	/// </summary>
+	[Fact]
+	public void XAxis_ShortDateOnlyWindow_LabelsEachDayOnce() {
+		List<Visit> visits = [new(First, 1), new(First.AddDays(1), 2)];
+
+		var cut = Render(@<Chart Items="visits">
+			<XAxis Value="v => v.On" Start="First" End="First.AddDays(3)" Format="MM-dd HH" />
+			<LineSeries Value="v => v.Count" />
+		</Chart>);
+
+		Assert.Equal(EachDayOnce, Labels(cut));
+	}
+
+	/// <summary>
 	/// An axis of moments keeps its hour ticks over the same short range.
 	/// </summary>
 	[Fact]

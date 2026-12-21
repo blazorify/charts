@@ -25,5 +25,9 @@ internal interface IXAxis<TItem> {
 
 	TimeUnit FinestTick { get; }
 
+	Object? Start { get; }
+
+	Object? End { get; }
+
 	Object? Read(TItem item);
 }
