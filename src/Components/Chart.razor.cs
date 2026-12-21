@@ -260,11 +260,13 @@ public partial class Chart<TItem> : IDisposable {
 					TimeUnit.Second => "HH:mm:ss",
 					_ => "HH:mm",
 				};
+				// Judged on all the data, not the window alone, so a point's text stays the same as the window narrows.
+				var pointFormat = xAxis.Format ?? (dates.All(date => date.TimeOfDay == TimeSpan.Zero) ? "d" : "g");
 
 				for (var i = 0; i < items.Count; i++) {
 					if (keys[i] is DateTime date && date >= start && date <= end) {
 						positions[i] = scale.Map(date);
-						labels[i] = date.ToString(xAxis.Format ?? (xAxis.FinestTick == TimeUnit.Day ? "d" : "g"), CultureInfo.CurrentCulture);
+						labels[i] = date.ToString(pointFormat, CultureInfo.CurrentCulture);
 					}
 				}
 

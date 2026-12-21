@@ -4,6 +4,8 @@
 @code {
 	private static readonly DateOnly First = new(2026, 12, 14);
 
+	private static readonly DateTime Midnight = new(2026, 12, 14);
+
 	private static readonly List<Visit> Visits = [new(First, 120)];
 
 	/// <summary>
@@ -21,7 +23,7 @@
 			<LineSeries Value="v => v.Count" Name="Visits" Markers />
 		</Chart>);
 
-		Assert.Equal(expected, Tooltip(cut));
+		Assert.Equal([expected], Tooltips(cut));
 	}
 
 	/// <summary>
@@ -34,37 +36,84 @@
 			<LineSeries Value="v => v.Count" Name="Visits" Markers />
 		</Chart>);
 
-		Assert.Equal("Visits · 12/14/2026: 120", Tooltip(cut));
+		Assert.Equal(["Visits · 12/14/2026: 120"], Tooltips(cut));
 	}
 
 	/// <summary>
-	/// A point on an axis of moments keeps its time, midnight included.
+	/// Moments that all fall on midnight are days, as when a database returns a date column as DateTime, so their
+	/// points show no time.
 	/// </summary>
 	[Fact]
-	public void Tooltip_DateTime_KeepsTheTime() {
-		var midnight = First.ToDateTime(TimeOnly.MinValue);
+	public void Tooltip_DateTimesAllAtMidnight_ShowNoTime() {
+		List<Moment> moments = [new(Midnight, 120), new(Midnight.AddDays(1), 180)];
 
-		var cut = Render(@<Chart Items="Visits">
-			<XAxis Value="v => midnight" />
-			<LineSeries Value="v => v.Count" Name="Visits" Markers />
+		var cut = Render(@<Chart Items="moments">
+			<XAxis Value="m => m.At" />
+			<LineSeries Value="m => m.Count" Name="Visits" Markers />
 		</Chart>);
 
-		Assert.Equal($"Visits · {midnight.ToString("g", CultureInfo.CurrentCulture)}: 120", Tooltip(cut));
+		Assert.Equal(["Visits · 12/14/2026: 120", "Visits · 12/15/2026: 180"], Tooltips(cut));
 	}
 
 	/// <summary>
-	/// So does a point on an axis of moments with an offset.
+	/// One moment with a time makes every point keep its own, midnight included.
 	/// </summary>
 	[Fact]
-	public void Tooltip_DateTimeOffset_KeepsTheTime() {
-		var midnight = First.ToDateTime(TimeOnly.MinValue);
+	public void Tooltip_OneDateTimeWithATime_KeepsEveryTime() {
+		List<Moment> moments = [new(Midnight, 120), new(Midnight.AddHours(33), 180)];
 
-		var cut = Render(@<Chart Items="Visits">
-			<XAxis Value="v => new DateTimeOffset(midnight, TimeSpan.FromHours(2))" />
-			<LineSeries Value="v => v.Count" Name="Visits" Markers />
+		var cut = Render(@<Chart Items="moments">
+			<XAxis Value="m => m.At" />
+			<LineSeries Value="m => m.Count" Name="Visits" Markers />
 		</Chart>);
 
-		Assert.Equal($"Visits · {midnight.ToString("g", CultureInfo.CurrentCulture)}: 120", Tooltip(cut));
+		Assert.Equal([$"Visits · {WithTime(Midnight)}: 120", $"Visits · {WithTime(Midnight.AddHours(33))}: 180"], Tooltips(cut));
+	}
+
+	/// <summary>
+	/// A moment with a time outside the window still counts, so the text stays the same as the window narrows.
+	/// </summary>
+	[Fact]
+	public void Tooltip_DateTimeWithATimeOutsideTheWindow_KeepsTheTime() {
+		List<Moment> moments = [new(Midnight, 120), new(Midnight.AddHours(33), 180)];
+
+		var cut = Render(@<Chart Items="moments">
+			<XAxis Value="m => m.At" Start="Midnight" End="Midnight.AddDays(1)" />
+			<LineSeries Value="m => m.Count" Name="Visits" Markers />
+		</Chart>);
+
+		Assert.Equal([$"Visits · {WithTime(Midnight)}: 120"], Tooltips(cut));
+	}
+
+	/// <summary>
+	/// Moments with an offset are judged by the local time each carries: midnight in Bucharest and in London are
+	/// both midnight, though neither the two offsets nor their UTC times agree.
+	/// </summary>
+	[Fact]
+	public void Tooltip_DateTimeOffsetsAllAtLocalMidnight_ShowNoTime() {
+		List<Reading> readings = [new(new(Midnight, TimeSpan.FromHours(2)), 120), new(new(Midnight.AddDays(1), TimeSpan.Zero), 180)];
+
+		var cut = Render(@<Chart Items="readings">
+			<XAxis Value="r => r.At" />
+			<LineSeries Value="r => r.Count" Name="Visits" Markers />
+		</Chart>);
+
+		Assert.Equal(["Visits · 12/14/2026: 120", "Visits · 12/15/2026: 180"], Tooltips(cut));
+	}
+
+	/// <summary>
+	/// Two in the morning in Bucharest is midnight in UTC, but not where it was read, so it keeps its time.
+	/// </summary>
+	[Fact]
+	public void Tooltip_DateTimeOffsetAtUtcMidnightOnly_KeepsTheTime() {
+		List<Reading> readings = [new(new(Midnight.AddHours(2), TimeSpan.FromHours(2)), 120)];
+
+		var cut = Render(@<Chart Items="readings">
+			<XAxis Value="r => r.At" />
+			<LineSeries Value="r => r.Count" Name="Visits" Markers />
+		</Chart>);
+
+		Assert.Equal([$"Visits · {WithTime(Midnight.AddHours(2))}: 120"], Tooltips(cut));
 	}
 
 	/// <summary>
@@ -77,12 +126,20 @@
 			<LineSeries Value="v => v.Count" Name="Visits" Markers />
 		</Chart>);
 
-		Assert.Equal("Visits · 2026-12-14: 120", Tooltip(cut));
+		Assert.Equal(["Visits · 2026-12-14: 120"], Tooltips(cut));
 	}
 
-	private static string Tooltip(IRenderedComponent<IComponent> cut) {
-		return cut.Find(".bc-marker title").TextContent;
+	private static List<string> Tooltips(IRenderedComponent<IComponent> cut) {
+		return cut.FindAll(".bc-marker title").Select(title => title.TextContent).ToList();
+	}
+
+	private static string WithTime(DateTime date) {
+		return date.ToString("g", CultureInfo.CurrentCulture);
 	}
 
 	public sealed record Visit(DateOnly On, int Count);
+
+	public sealed record Moment(DateTime At, int Count);
+
+	public sealed record Reading(DateTimeOffset At, int Count);
 }
