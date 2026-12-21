@@ -20,7 +20,7 @@ namespace Blazorify.Charts.Core.Scales {
 			(TimeUnit.Year, 1),
 		];
 
-		public TimeScale(DateTime min, DateTime max, Int32 tickCount = 6) {
+		public TimeScale(DateTime min, DateTime max, Int32 tickCount = 6, TimeUnit finest = TimeUnit.Second) {
 			if (min > max) {
 				(min, max) = (max, min);
 			}
@@ -33,6 +33,7 @@ namespace Blazorify.Charts.Core.Scales {
 			this.Min = min;
 			this.Max = max;
 			this.TickCount = Math.Max(1, tickCount);
+			this.Finest = finest;
 		}
 
 		public DateTime Min { get; }
@@ -40,6 +41,11 @@ namespace Blazorify.Charts.Core.Scales {
 		public DateTime Max { get; }
 
 		public Int32 TickCount { get; }
+
+		/// <summary>
+		/// The smallest unit the ticks may be spaced by, however short the domain.
+		/// </summary>
+		public TimeUnit Finest { get; }
 
 		public Double Map(DateTime value) {
 			return (Double)(value.Ticks - this.Min.Ticks) / (this.Max.Ticks - this.Min.Ticks);
@@ -52,7 +58,7 @@ namespace Blazorify.Charts.Core.Scales {
 			var span = this.Max - this.Min;
 
 			foreach (var interval in Intervals) {
-				if (Approximate(interval) * this.TickCount >= span) {
+				if (interval.Unit >= this.Finest && Approximate(interval) * this.TickCount >= span) {
 					return interval;
 				}
 			}

@@ -1,4 +1,5 @@
 using System;
+using Blazorify.Charts.Core.Scales;
 using Microsoft.AspNetCore.Components;
 
 namespace Blazorify.Charts;
@@ -8,8 +9,9 @@ namespace Blazorify.Charts;
 /// </summary>
 /// <remarks>
 /// The scale follows the type <see cref="Value"/> returns: dates (<see cref="DateTime"/>, <see cref="DateOnly"/>,
-/// <see cref="DateTimeOffset"/>) give a time axis with calendar ticks, numbers a linear axis, and anything else
-/// one category per distinct value, in order of first appearance. A chart with a <see cref="BarSeries{TItem, TValue}"/>
+/// <see cref="DateTimeOffset"/>) give a time axis with calendar ticks, never finer than a day for
+/// <see cref="DateOnly"/>, numbers a linear axis, and anything else one category per distinct value, in order of
+/// first appearance. A chart with a <see cref="BarSeries{TItem, TValue}"/>
 /// always uses categories.
 /// </remarks>
 /// <typeparam name="TItem">The chart's item type.</typeparam>
@@ -70,6 +72,12 @@ public sealed class XAxis<TItem, TValue> : ComponentBase, IDisposable, IXAxis<TI
 	AxisKind IXAxis<TItem>.Kind {
 		get {
 			return Values.KindOf(typeof(TValue));
+		}
+	}
+
+	TimeUnit IXAxis<TItem>.FinestTick {
+		get {
+			return (Nullable.GetUnderlyingType(typeof(TValue)) ?? typeof(TValue)) == typeof(DateOnly) ? TimeUnit.Day : TimeUnit.Second;
 		}
 	}
 

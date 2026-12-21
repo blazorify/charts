@@ -1,0 +1,90 @@
+@using System.Globalization
+@inherits ChartTestContext
+
+@code {
+	private static readonly DateOnly First = new(2026, 12, 14);
+
+	private static readonly string[] EachDayOnce = ["12-14 00", "12-15 00", "12-16 00", "12-17 00"];
+
+	/// <summary>
+	/// An axis of dates labels each day once, however short the range: four days of visits once read
+	/// Dec 14, Dec 14, Dec 15, Dec 15 and so on, from a tick every twelve hours.
+	/// </summary>
+	[Fact]
+	public void XAxis_DateOnly_TicksNoFinerThanADay() {
+		List<Visit> visits = [new(First, 1), new(First.AddDays(3), 2)];
+
+		var cut = Render(@<Chart Items="visits">
+			<XAxis Value="v => v.On" Format="MM-dd HH" />
+			<LineSeries Value="v => v.Count" />
+		</Chart>);
+
+		Assert.Equal(EachDayOnce, Labels(cut));
+	}
+
+	/// <summary>
+	/// Dates that may be missing are still dates, so their axis ticks by the day too.
+	/// </summary>
+	[Fact]
+	public void XAxis_NullableDateOnly_TicksNoFinerThanADay() {
+		List<Visit> visits = [new(First, 1), new(First.AddDays(3), 2)];
+
+		var cut = Render(@<Chart Items="visits">
+			<XAxis Value="v => (DateOnly?)v.On" Format="MM-dd HH" />
+			<LineSeries Value="v => v.Count" />
+		</Chart>);
+
+		Assert.Equal(EachDayOnce, Labels(cut));
+	}
+
+	/// <summary>
+	/// A single date is labelled once, not every few hours around it.
+	/// </summary>
+	[Fact]
+	public void XAxis_OneDateOnly_IsLabelledOnce() {
+		List<Visit> visits = [new(First, 1)];
+
+		var cut = Render(@<Chart Items="visits">
+			<XAxis Value="v => v.On" />
+			<LineSeries Value="v => v.Count" />
+		</Chart>);
+
+		Assert.Equal([First.ToString("MMM d", CultureInfo.CurrentCulture)], Labels(cut));
+	}
+
+	/// <summary>
+	/// An axis of moments keeps its hour ticks over the same short range.
+	/// </summary>
+	[Fact]
+	public void XAxis_DateTime_KeepsHourTicks() {
+		List<Visit> visits = [new(First, 1), new(First.AddDays(3), 2)];
+
+		var cut = Render(@<Chart Items="visits">
+			<XAxis Value="v => v.On.ToDateTime(TimeOnly.MinValue)" Format="MM-dd HH" />
+			<LineSeries Value="v => v.Count" />
+		</Chart>);
+
+		Assert.Equal(["12-14 00", "12-14 12", "12-15 00", "12-15 12", "12-16 00", "12-16 12", "12-17 00"], Labels(cut));
+	}
+
+	/// <summary>
+	/// So does an axis of moments with an offset.
+	/// </summary>
+	[Fact]
+	public void XAxis_DateTimeOffset_KeepsHourTicks() {
+		List<Visit> visits = [new(First, 1), new(First.AddDays(3), 2)];
+
+		var cut = Render(@<Chart Items="visits">
+			<XAxis Value="v => new DateTimeOffset(v.On.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(2))" Format="MM-dd HH" />
+			<LineSeries Value="v => v.Count" />
+		</Chart>);
+
+		Assert.Equal(["12-14 00", "12-14 12", "12-15 00", "12-15 12", "12-16 00", "12-16 12", "12-17 00"], Labels(cut));
+	}
+
+	private static List<string> Labels(IRenderedComponent<IComponent> cut) {
+		return cut.FindAll(".bc-x-labels span").Select(label => label.TextContent.Trim()).Where(text => text.Length > 0).ToList();
+	}
+
+	public sealed record Visit(DateOnly On, int Count);
+}

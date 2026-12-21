@@ -250,7 +250,7 @@ public partial class Chart<TItem> : IDisposable {
 					break;
 				}
 
-				var scale = new TimeScale(dates.Min(), dates.Max(), xAxis!.TickCount ?? 6);
+				var scale = new TimeScale(dates.Min(), dates.Max(), xAxis!.TickCount ?? 6, xAxis.FinestTick);
 				var format = xAxis.Format ?? scale.Interval().Unit switch {
 					TimeUnit.Year => "yyyy",
 					TimeUnit.Month => "MMM",
