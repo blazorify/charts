@@ -721,10 +721,14 @@ public partial class Chart<TItem> : IDisposable {
 		return !String.IsNullOrEmpty(from) && !String.IsNullOrEmpty(to) && from.Where(Char.IsLetter).SequenceEqual(to.Where(Char.IsLetter));
 	}
 
-	// The labels at the ends align inwards and always show. Every other label beside an edge, and every second label,
-	// may be hidden: its width is the room its neighbours leave it, each assumed as wide as itself and shown, less a
-	// gap, and the stylesheet hides it where its text does not fit. A centred neighbour reaches half its width
-	// towards it, an edge label its whole width, which leaves two thirds of the distance.
+	// The labels at the ends align inwards and always show. Any other may be hidden: its width is the room its
+	// neighbours leave it, each assumed as wide as itself, less a gap, and the stylesheet hides it where its text does
+	// not fit. A centred neighbour reaches half its width towards it, an edge label its whole width, which leaves two
+	// thirds of the distance.
+	//
+	// The neighbours that count are the nearest that outrank it, so every second label gives way first, then every
+	// second of the rest. A label's rank is the largest power of two in its index, and those that outrank it are that
+	// far away on each side.
 	private static (String? Class, String Style) Placement(IReadOnlyList<Tick> ticks, Int32 index) {
 		static Boolean AtEdge(Double position) {
 			return position < 0.01 || position > 0.99;
@@ -741,9 +745,21 @@ public partial class Chart<TItem> : IDisposable {
 			return ("bc-end", left);
 		}
 
-		var neighbours = new[] { index - 1, index + 1 }.Where(n => n >= 0 && n < ticks.Count).ToList();
+		var last = ticks.Count - 1;
+		var rank = index & -index;
+		var neighbours = new List<Int32>();
 
-		if (index % 2 == 0 && !neighbours.Any(n => AtEdge(ticks[n].Position))) {
+		if (index > 0) {
+			neighbours.Add(index - rank);
+		}
+
+		if (index > 0 && index + rank <= last) {
+			neighbours.Add(index + rank);
+		} else if (AtEdge(ticks[last].Position)) {
+			neighbours.Add(last);
+		}
+
+		if (neighbours.Count == 0) {
 			return (null, left);
 		}
 
