@@ -1,4 +1,5 @@
 using System;
+using Blazorify.Charts.Core.Scales;
 
 namespace Blazorify.Charts;
 
@@ -21,6 +22,8 @@ internal interface IXAxis<TItem> {
 	Int32? TickCount { get; }
 
 	Scale Scale { get; }
+
+	TimeUnit FinestTick { get; }
 
 	Object? Start { get; }
 

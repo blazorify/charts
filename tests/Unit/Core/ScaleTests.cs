@@ -164,6 +164,19 @@ public class TimeScaleTests {
 		Assert.All(ticks, tick => Assert.Equal(0, tick.Year % scale.Interval().Count));
 	}
 
+	/// <summary>
+	/// With days as the finest unit, a span short enough for hours still ticks once a day, so a chart of a few
+	/// dates does not write each of them twice.
+	/// </summary>
+	[Fact]
+	public void Ticks_WithDaysAsTheFinestUnit_AreWholeDays() {
+		var first = new DateTime(2026, 12, 14);
+		var scale = new TimeScale(first, first.AddDays(3), tickCount: 6, finest: TimeUnit.Day);
+
+		Assert.Equal((TimeUnit.Day, 1), scale.Interval());
+		Assert.Equal([first, first.AddDays(1), first.AddDays(2), first.AddDays(3)], scale.Ticks());
+	}
+
 	[Fact]
 	public void Map_IsLinearInTime() {
 		var scale = new TimeScale(new DateTime(2026, 1, 1), new DateTime(2026, 1, 3));

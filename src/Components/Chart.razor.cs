@@ -252,7 +252,11 @@ public partial class Chart<TItem> : IDisposable {
 					break;
 				}
 
-				var scale = new TimeScale(start.Value, end.Value, xAxis.TickCount ?? 6);
+				// Moments all at midnight are days. Judged on all the data, not the window alone, so the axis and a point's
+				// text do not change character as the window narrows.
+				var days = dates.Count > 0 && dates.All(date => date.TimeOfDay == TimeSpan.Zero);
+				var finest = days && start.Value.TimeOfDay == TimeSpan.Zero && end.Value.TimeOfDay == TimeSpan.Zero ? TimeUnit.Day : xAxis.FinestTick;
+				var scale = new TimeScale(start.Value, end.Value, xAxis.TickCount ?? 6, finest);
 				var format = xAxis.Format ?? scale.Interval().Unit switch {
 					TimeUnit.Year => "yyyy",
 					TimeUnit.Month => "MMM",
@@ -260,11 +264,12 @@ public partial class Chart<TItem> : IDisposable {
 					TimeUnit.Second => "HH:mm:ss",
 					_ => "HH:mm",
 				};
+				var pointFormat = xAxis.Format ?? (days ? "d" : "g");
 
 				for (var i = 0; i < items.Count; i++) {
 					if (keys[i] is DateTime date && date >= start && date <= end) {
 						positions[i] = scale.Map(date);
-						labels[i] = date.ToString(xAxis.Format ?? "g", CultureInfo.CurrentCulture);
+						labels[i] = date.ToString(pointFormat, CultureInfo.CurrentCulture);
 					}
 				}
 
@@ -716,10 +721,14 @@ public partial class Chart<TItem> : IDisposable {
 		return !String.IsNullOrEmpty(from) && !String.IsNullOrEmpty(to) && from.Where(Char.IsLetter).SequenceEqual(to.Where(Char.IsLetter));
 	}
 
-	// The labels at the ends align inwards and always show. Every other label beside an edge, and every second label,
-	// may be hidden: its width is the room its neighbours leave it, each assumed as wide as itself and shown, less a
-	// gap, and the stylesheet hides it where its text does not fit. A centred neighbour reaches half its width
-	// towards it, an edge label its whole width, which leaves two thirds of the distance.
+	// The labels at the ends align inwards and always show. Any other may be hidden: its width is the room its
+	// neighbours leave it, each assumed as wide as itself, less a gap, and the stylesheet hides it where its text does
+	// not fit. A centred neighbour reaches half its width towards it, an edge label its whole width, which leaves two
+	// thirds of the distance.
+	//
+	// The neighbours that count are the nearest that outrank it, so every second label gives way first, then every
+	// second of the rest. A label's rank is the largest power of two in its index, and those that outrank it are that
+	// far away on each side.
 	private static (String? Class, String Style) Placement(IReadOnlyList<Tick> ticks, Int32 index) {
 		static Boolean AtEdge(Double position) {
 			return position < 0.01 || position > 0.99;
@@ -736,9 +745,21 @@ public partial class Chart<TItem> : IDisposable {
 			return ("bc-end", left);
 		}
 
-		var neighbours = new[] { index - 1, index + 1 }.Where(n => n >= 0 && n < ticks.Count).ToList();
+		var last = ticks.Count - 1;
+		var rank = index & -index;
+		var neighbours = new List<Int32>();
 
-		if (index % 2 == 0 && !neighbours.Any(n => AtEdge(ticks[n].Position))) {
+		if (index > 0) {
+			neighbours.Add(index - rank);
+		}
+
+		if (index > 0 && index + rank <= last) {
+			neighbours.Add(index + rank);
+		} else if (AtEdge(ticks[last].Position)) {
+			neighbours.Add(last);
+		}
+
+		if (neighbours.Count == 0) {
 			return (null, left);
 		}
 

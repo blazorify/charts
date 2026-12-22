@@ -132,6 +132,50 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	}
 
 	/// <summary>
+	/// On a phone, a label that does not fit is left out whole and the rest keep their gap. A week of "Mon 14",
+	/// "Tue 15" once printed "Mon 14Tue", the label broken at its space, and longer dates printed over each other.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium", "#week")]
+	[InlineData("chromium", "#long-week")]
+	[InlineData("firefox", "#week")]
+	[InlineData("firefox", "#long-week")]
+	[InlineData("webkit", "#week")]
+	[InlineData("webkit", "#long-week")]
+	public async Task XLabels_OnAPhone_LeaveOutWhatDoesNotFit(string engine, string chart) {
+		var page = await this.Open(engine, "/week", new() { ViewportSize = new() { Width = 390, Height = 844 } });
+
+		var labels = await Labels(page, chart);
+		var shown = labels.Where(label => label.ShownLines > 0).ToList();
+
+		Assert.All(shown, label => Assert.True(label.ShownLines == label.Lines, $"Only part of \"{label.Text}\" is shown."));
+		Assert.InRange(shown.Count, 2, 6);
+
+		for (var i = 1; i < shown.Count; i++) {
+			Assert.True(shown[i].Left - shown[i - 1].Right >= MinLabelGap, $"\"{shown[i].Text}\" starts {shown[i].Left - shown[i - 1].Right}px after \"{shown[i - 1].Text}\" ends.");
+		}
+	}
+
+	/// <summary>
+	/// With a desktop's width there is room for all seven days, so none is left out.
+	/// </summary>
+	[Theory]
+	[InlineData("chromium", "#week")]
+	[InlineData("chromium", "#long-week")]
+	[InlineData("firefox", "#week")]
+	[InlineData("firefox", "#long-week")]
+	[InlineData("webkit", "#week")]
+	[InlineData("webkit", "#long-week")]
+	public async Task XLabels_OnADesktop_AreAllShown(string engine, string chart) {
+		var page = await this.Open(engine, "/week", new() { ViewportSize = new() { Width = 1600, Height = 900 } });
+
+		var labels = await Labels(page, chart);
+
+		Assert.Equal(7, labels.Count);
+		Assert.All(labels, label => Assert.True(label.Lines == 1 && label.ShownLines == 1, $"\"{label.Text}\" is not shown whole."));
+	}
+
+	/// <summary>
 	/// The site's CSS sets the palette and the font, and a series' Color parameter wins over the palette.
 	/// </summary>
 	[Theory]
@@ -523,6 +567,23 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 	// The stylesheet's default gap between X labels is 0.5rem, 8px.
 	private const double MinLabelGap = 8;
 
+	// Each X label with where its text lies, on how many lines, and how many of those are not clipped away. Firefox
+	// lets the top of a clipped line reach over the clip, so a line counts by its middle.
+	private static async Task<List<Label>> Labels(IPage page, string chart) {
+		var labels = await page.EvalOnSelectorAllAsync<Label[]>($"{chart} .bc-x-labels > span", """
+			spans => spans.map(span => {
+				const range = document.createRange();
+				range.selectNodeContents(span);
+				const box = range.getBoundingClientRect();
+				const lines = [...new Set([...range.getClientRects()].map(line => (line.top + line.bottom) / 2))];
+				const shown = lines.filter(middle => middle < span.getBoundingClientRect().bottom);
+				return { text: span.textContent, left: box.left, right: box.right, lines: lines.length, shownLines: shown.length };
+			})
+			""");
+
+		return [.. labels];
+	}
+
 	private static async Task<LocatorBoundingBoxResult> Box(IPage page, string selector) {
 		var box = await page.Locator(selector).BoundingBoxAsync();
 
@@ -607,5 +668,17 @@ public sealed class ChartBrowserTests : IClassFixture<HostFixture> {
 
 	private static float Middle(LocatorBoundingBoxResult box) {
 		return box.Y + (box.Height / 2);
+	}
+
+	private sealed class Label {
+		public string Text { get; set; } = string.Empty;
+
+		public double Left { get; set; }
+
+		public double Right { get; set; }
+
+		public int Lines { get; set; }
+
+		public int ShownLines { get; set; }
 	}
 }

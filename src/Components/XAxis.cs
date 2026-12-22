@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Blazorify.Charts.Core.Scales;
 using Microsoft.AspNetCore.Components;
 
 namespace Blazorify.Charts;
@@ -12,6 +13,8 @@ namespace Blazorify.Charts;
 /// <see cref="DateTimeOffset"/>) give a time axis with calendar ticks, numbers a linear axis, and anything else
 /// one category per distinct value, in order of first appearance. A chart with a <see cref="BarSeries{TItem, TValue}"/>
 /// always uses categories.
+/// A time axis ticks no finer than a day for <see cref="DateOnly"/>, and for moments that are all at midnight unless
+/// <see cref="Start"/> or <see cref="End"/> has a time of day.
 /// </remarks>
 /// <typeparam name="TItem">The chart's item type.</typeparam>
 /// <typeparam name="TValue">The type of the value read from each item.</typeparam>
@@ -101,6 +104,12 @@ public sealed class XAxis<TItem, TValue> : ComponentBase, IDisposable, IXAxis<TI
 	AxisKind IXAxis<TItem>.Kind {
 		get {
 			return Values.KindOf(typeof(TValue));
+		}
+	}
+
+	TimeUnit IXAxis<TItem>.FinestTick {
+		get {
+			return (Nullable.GetUnderlyingType(typeof(TValue)) ?? typeof(TValue)) == typeof(DateOnly) ? TimeUnit.Day : TimeUnit.Second;
 		}
 	}
 

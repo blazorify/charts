@@ -158,17 +158,20 @@
 	transform: translateX(-100%);
 }
 
-/* A label that does not fit its room wraps past the zero-width space before it, onto a second line that is clipped
-   away. */
+/* A label that does not fit its room wraps as a whole past the empty item before it, onto a second line that is
+   clipped away. */
 .bc-x-labels > span.bc-fit {
+	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	justify-content: center;
 	height: 1lh;
 	overflow: hidden;
-	white-space: normal;
-	text-align: center;
 }
 
 .bc-x-labels > span.bc-fit::before {
-	content: "\200B";
+	content: "";
+	height: 1lh;
 }
 
 .bc-x-title {

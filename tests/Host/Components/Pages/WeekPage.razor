@@ -1,0 +1,12 @@
+@page "/week"
+
+<PageTitle>Week</PageTitle>
+
+<Chart Items="this.Visits" id="week" Animate="false">
+	<XAxis Value="v => v.Day" Format="ddd d" />
+	<LineSeries Value="v => v.Count" />
+</Chart>
+<Chart Items="this.Visits" id="long-week" Animate="false">
+	<XAxis Value="v => v.Day" Format="dddd, MMMM d" />
+	<LineSeries Value="v => v.Count" />
+</Chart>
